@@ -100,7 +100,14 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                         continue;
                     }
                     var scale = meshSize / bakedSize;
-                    result[renderer] = posed.Select(p => p[renderer].Select(v => v * scale).ToArray()).ToArray();
+                    var samples = posed.Select(p => p[renderer]).ToList();
+                    if (HasActiveBlendShapes(renderer))
+                    {
+                        // The shape actually displayed: blend shapes kept on (body fitting such as "slim legs") reshape the mesh,
+                        // and the simplifier otherwise only measures the unshaped mesh.
+                        samples.Add(restVertices);
+                    }
+                    result[renderer] = samples.Select(p => p.Select(v => v * scale).ToArray()).ToArray();
                 }
             }
             finally
@@ -266,6 +273,18 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 }
             }
             return result;
+        }
+
+        static bool HasActiveBlendShapes(SkinnedMeshRenderer renderer)
+        {
+            for (int i = 0; i < renderer.sharedMesh.blendShapeCount; i++)
+            {
+                if (renderer.GetBlendShapeWeight(i) != 0f)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         static Bounds BoundsOf(Vector3[] points)

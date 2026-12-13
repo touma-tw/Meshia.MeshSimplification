@@ -20,6 +20,12 @@ namespace Touma.MeshSimplification
         public float[]? MaxDeviation;
 
         /// <summary>
+        /// Looser deviation limits used instead of <see cref="MaxDeviation"/> when the mesh cannot reach an absolute triangle
+        /// target under them (editor entry points only): the target wins over best-effort limits. May be null (no retry).
+        /// </summary>
+        public float[]? FallbackMaxDeviation;
+
+        /// <summary>
         /// Vertex positions of the mesh in a few deformed poses (bent elbows, knees...), in mesh units, one array per pose.
         /// The error of a merge is also measured in each pose, so joints keep the rings they need to bend. May be null.
         /// </summary>

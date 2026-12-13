@@ -13,6 +13,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
     /// for the inner layer to poke through the outer one. The quadric error knows nothing about other meshes, and weighting
     /// does not help when a whole garment is tight, so each vertex instead gets a hard deviation limit of a fraction of its
     /// gap to the nearest other surface. Loose areas simplify freely; tight areas only take collapses that keep the gap.
+    /// The mesh's own facing-away surfaces count as another layer too: the back of a thin ribbon or a double-sided
+    /// panel sits a fraction of a millimeter behind the front and pokes through it just the same.
     /// </remarks>
     public static class LayerProximityWeights
     {
@@ -22,6 +24,13 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         public static float GapRatio = 0.25f;
         /// <summary>Smallest deviation limit (world), so already touching layers do not freeze the mesh.</summary>
         public static float MinimumDeviation = 0.0001f;
+        /// <summary>Own triangles count as another layer when their normal and the vertex normal have a dot product below this.</summary>
+        public static float OwnBackFaceDot = -0.5f;
+        /// <summary>
+        /// Allowed deviation as a fraction of the gap to the mesh's own back surface. Both sheets are simplified together under
+        /// this limit; half the gap would be enough in theory, but the deviation check bounds an average, and ribbons still crossed at 35%.
+        /// </summary>
+        public static float OwnGapRatio = 0.25f;
 
         /// <summary>
         /// Computes the constraints of <paramref name="target"/>'s mesh, or null when no other layer is close.
@@ -34,6 +43,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 return null;
             }
             var targetPoints = targetMesh.Value.vertices;
+            var targetNormals = targetMesh.Value.normals;
             var localSize = RendererUtility.GetMesh(target)?.bounds.size.magnitude ?? 0f;
 
             var bounds = new Bounds(targetPoints[0], Vector3.zero);
@@ -51,7 +61,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
 
             // Triangles of the other layers, bucketed in a grid of SearchDistance cells by their bounds.
             var inverseCell = 1f / SearchDistance;
-            var grid = new Dictionary<Vector3Int, List<(Vector3 a, Vector3 b, Vector3 c)>>();
+            var grid = new Dictionary<Vector3Int, List<(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, bool own)>>();
+            var sources = new List<((Vector3[] vertices, Vector3[] normals, int[] triangles) mesh, bool own)> { (targetMesh.Value, true) };
             foreach (var layer in layers)
             {
                 if (layer == null || layer == target || !layer.bounds.Intersects(bounds))
@@ -59,11 +70,14 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     continue;
                 }
                 var mesh = GetWorldMesh(layer);
-                if (mesh == null)
+                if (mesh != null)
                 {
-                    continue;
+                    sources.Add((mesh.Value, false));
                 }
-                var (vertices, triangles) = mesh.Value;
+            }
+            foreach (var (mesh, own) in sources)
+            {
+                var (vertices, _, triangles) = mesh;
                 for (int i = 0; i + 2 < triangles.Length; i += 3)
                 {
                     var a = vertices[triangles[i]];
@@ -75,6 +89,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     {
                         continue;
                     }
+                    var normal = Vector3.Cross(b - a, c - a).normalized;
                     var cellMin = Vector3Int.FloorToInt(min * inverseCell);
                     var cellMax = Vector3Int.FloorToInt(max * inverseCell);
                     if ((long)(cellMax.x - cellMin.x + 1) * (cellMax.y - cellMin.y + 1) * (cellMax.z - cellMin.z + 1) > 512)
@@ -88,9 +103,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                         var key = new Vector3Int(x, y, z);
                         if (!grid.TryGetValue(key, out var list))
                         {
-                            grid[key] = list = new List<(Vector3, Vector3, Vector3)>();
+                            grid[key] = list = new List<(Vector3, Vector3, Vector3, Vector3, bool)>();
                         }
-                        list.Add((a, b, c));
+                        list.Add((a, b, c, normal, own));
                     }
                 }
             }
@@ -100,13 +115,17 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             }
 
             var maxDeviation = new float[targetPoints.Length];
+            var othersOnly = new float[targetPoints.Length];
             var any = false;
+            var anyOwn = false;
             var squaredSearch = SearchDistance * SearchDistance;
             for (int i = 0; i < targetPoints.Length; i++)
             {
                 var point = targetPoints[i];
+                var pointNormal = targetNormals.Length == targetPoints.Length ? targetNormals[i] : Vector3.zero;
                 var key = Vector3Int.FloorToInt(point * inverseCell);
                 var best = squaredSearch;
+                var bestOwn = squaredSearch;
                 for (int x = -1; x <= 1; x++)
                 for (int y = -1; y <= 1; y++)
                 for (int z = -1; z <= 1; z++)
@@ -115,26 +134,41 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     {
                         continue;
                     }
-                    foreach (var (a, b, c) in list)
+                    foreach (var (a, b, c, normal, own) in list)
                     {
-                        var d = (ClosestPointOnTriangle(point, a, b, c) - point).sqrMagnitude;
-                        if (d < best)
+                        if (own && Vector3.Dot(normal, pointNormal) >= OwnBackFaceDot)
                         {
-                            best = d;
+                            continue; // the vertex's own sheet, not a surface behind it
+                        }
+                        var d = (ClosestPointOnTriangle(point, a, b, c) - point).sqrMagnitude;
+                        if (own)
+                        {
+                            bestOwn = Mathf.Min(bestOwn, d);
+                        }
+                        else
+                        {
+                            best = Mathf.Min(best, d);
                         }
                     }
                 }
-                if (best < squaredSearch)
+                if (best < squaredSearch || bestOwn < squaredSearch)
                 {
-                    maxDeviation[i] = Mathf.Max(Mathf.Sqrt(best) * GapRatio, MinimumDeviation) * worldToLocal;
+                    var othersLimit = best < squaredSearch ? Mathf.Max(Mathf.Sqrt(best) * GapRatio, MinimumDeviation) * worldToLocal : float.MaxValue;
+                    var ownLimit = bestOwn < squaredSearch ? Mathf.Max(Mathf.Sqrt(bestOwn) * OwnGapRatio, MinimumDeviation) * worldToLocal : float.MaxValue;
+                    maxDeviation[i] = Mathf.Min(othersLimit, ownLimit);
+                    othersOnly[i] = othersLimit;
+                    anyOwn |= ownLimit < othersLimit;
                     any = true;
                 }
                 else
                 {
                     maxDeviation[i] = float.MaxValue;
+                    othersOnly[i] = float.MaxValue;
                 }
             }
-            return any ? new VertexConstraints { MaxDeviation = maxDeviation } : null;
+            // The own back-surface limits are best effort: double-sided hair cards are back to back everywhere and could
+            // never reach their target under them, so the editor simplifier retries with the other layers' limits only.
+            return any ? new VertexConstraints { MaxDeviation = maxDeviation, FallbackMaxDeviation = anyOwn ? othersOnly : null } : null;
         }
 
         /// <summary>
@@ -153,7 +187,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             return result;
         }
 
-        static (Vector3[] vertices, int[] triangles)? GetWorldMesh(Renderer renderer)
+        static (Vector3[] vertices, Vector3[] normals, int[] triangles)? GetWorldMesh(Renderer renderer)
         {
             try
             {
@@ -168,13 +202,18 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     {
                         skinned.BakeMesh(baked);
                         var vertices = baked.vertices;
+                        var normals = baked.normals;
                         var position = skinned.transform.position;
                         var rotation = skinned.transform.rotation;
                         for (int i = 0; i < vertices.Length; i++)
                         {
                             vertices[i] = position + rotation * vertices[i];
                         }
-                        return (vertices, baked.triangles);
+                        for (int i = 0; i < normals.Length; i++)
+                        {
+                            normals[i] = rotation * normals[i];
+                        }
+                        return (vertices, normals, baked.triangles);
                     }
                     finally
                     {
@@ -184,12 +223,17 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 if (renderer is MeshRenderer && renderer.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
                 {
                     var vertices = filter.sharedMesh.vertices;
+                    var normals = filter.sharedMesh.normals;
                     var matrix = renderer.transform.localToWorldMatrix;
                     for (int i = 0; i < vertices.Length; i++)
                     {
                         vertices[i] = matrix.MultiplyPoint3x4(vertices[i]);
                     }
-                    return (vertices, filter.sharedMesh.triangles);
+                    for (int i = 0; i < normals.Length; i++)
+                    {
+                        normals[i] = matrix.MultiplyVector(normals[i]).normalized;
+                    }
+                    return (vertices, normals, filter.sharedMesh.triangles);
                 }
             }
             catch (System.Exception)
