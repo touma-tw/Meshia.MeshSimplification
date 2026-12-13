@@ -133,6 +133,15 @@ namespace Touma.MeshSimplification
             "they are never reduced more than the mesh as a whole. Use it for garments with small hardware.")]
         public bool PreserveSmallParts;
 
+        /// <summary>
+        /// Keeps the shading (vertex normals) of low poly parts that smooth normals make look round, such as metal straps and
+        /// trims whose reflections show every lost vertex. The error of a merge then also counts how far the normals turn.
+        /// It costs geometric accuracy, so leave it off for faces, bodies and hair.
+        /// </summary>
+        [Tooltip("Keeps the reflections and highlights of glossy or metallic parts (straps, trims) by also preserving their normals.\n" +
+            "It costs shape accuracy, so leave it off for faces, bodies and hair.")]
+        public bool PreserveShading;
+
         /// <summary>Extra error scaling of small parts, <c>(largest / part)^exponent</c>; 0 = none (the triangle floor alone).</summary>
         internal static float SmallPartExponent = 0f;
         /// <summary>A part is small when its bounds diagonal is at most this fraction of the largest part's.</summary>
@@ -166,7 +175,8 @@ namespace Touma.MeshSimplification
                    MaxCollapseDisplacementFactor == other.MaxCollapseDisplacementFactor &&
                    UseAttributeAwareError == other.UseAttributeAwareError &&
                    UvErrorWeight == other.UvErrorWeight &&
-                   PreserveSmallParts == other.PreserveSmallParts;
+                   PreserveSmallParts == other.PreserveSmallParts &&
+                   PreserveShading == other.PreserveShading;
         }
 
         public readonly override int GetHashCode()
@@ -188,6 +198,7 @@ namespace Touma.MeshSimplification
             hashCode.Add(UseAttributeAwareError);
             hashCode.Add(UvErrorWeight);
             hashCode.Add(PreserveSmallParts);
+            hashCode.Add(PreserveShading);
             return hashCode.ToHashCode();
         }
 

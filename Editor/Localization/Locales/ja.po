@@ -118,6 +118,12 @@ msgstr "小さなパーツを保持"
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveSmallParts.tooltip"
 msgstr "金属のハトメ・リング・ボタン・リベットなど、小さな独立パーツの丸みを保ちます(メッシュ全体より大きな割合では削減しません)。\n小さな金具のある衣装で有効にしてください。小さなパーツが重要でないメッシュ(顔の中の歯など)では三角形をそちらに使ってしまいます。"
 
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.label"
+msgstr "陰影を保持"
+
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.tooltip"
+msgstr "金色のストラップや縁取りなど、光沢・金属パーツの反射やハイライトを法線ごと保ちます。\n形状の精度を犠牲にするため、顔・体・髪ではオフのままにしてください。"
+
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.Advanced"
 msgstr "詳細設定"
 

@@ -18,6 +18,21 @@ namespace Touma.MeshSimplification
         internal static bool DevWeldSeams = true;
     }
 
+    static class NormalError
+    {
+        /// <summary>
+        /// Weight of the shading term of a merge (<see cref="MeshSimplifierOptions.PreserveShading"/>): edge length squared
+        /// times the normal deviation (1 - cos) of both vertices from the interpolated normal. Without it, low poly parts
+        /// shaded round by smooth normals (straps, metal trims) look flat to the quadric and lose the vertices that carry
+        /// their highlights. The value is empirical: 1e4 starts to help a gold strap, 1e5 keeps its reflections; applied to
+        /// every mesh it hurts faces and hair, hence an opt-in option.
+        /// </summary>
+        public const float Weight = 1e5f;
+
+        // Development knob (set by the eval server via reflection).
+        internal static float DevWeight = Weight;
+    }
+
     /// <summary>
     /// Groups vertices that share exactly the same position. Unity splits a vertex wherever any attribute is
     /// discontinuous (UV seams, hard normals, material boundaries), so one surface point becomes several vertices.

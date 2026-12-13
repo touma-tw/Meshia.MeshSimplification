@@ -723,7 +723,7 @@ namespace Touma.MeshSimplification
 
             triangleErrorQuadrics.Dispose(constructVertexErrorQuadrics);
 
-            var constructVertexMerges = ScheduleInitializeVertexMerges(mergePairs, preserveBorderEdgesBoneIndices, constructVertexPositionBuffer, constructVertexBlendIndicesBuffer, constructVertexErrorQuadrics, constructTriangleNormalsAndErrorQuadrics, constructVertexContainingTrianglesAndTriangleDiscardedBits, constructVertexIsBorderEdgeBits, constructMergePairs, collectVertexContainingSubMeshIndices, markUVSeamVertices, constructVertexAttributeErrorQuadrics, constructVertexTexcoord0Buffer, JobHandle.CombineDependencies(collectSeamPartners, constructDeviationLimits));
+            var constructVertexMerges = ScheduleInitializeVertexMerges(mergePairs, preserveBorderEdgesBoneIndices, constructVertexPositionBuffer, constructVertexBlendIndicesBuffer, constructVertexErrorQuadrics, constructTriangleNormalsAndErrorQuadrics, constructVertexContainingTrianglesAndTriangleDiscardedBits, constructVertexIsBorderEdgeBits, constructMergePairs, collectVertexContainingSubMeshIndices, markUVSeamVertices, constructVertexAttributeErrorQuadrics, constructVertexTexcoord0Buffer, JobHandle.CombineDependencies(collectSeamPartners, constructDeviationLimits, constructVertexNormalBuffer));
 
             mergePairs.Dispose(constructVertexMerges);
 
@@ -813,6 +813,7 @@ namespace Touma.MeshSimplification
                 SimplificationTarget = target,
                 VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
                 VertexNormalBuffer = VertexNormalBuffer.AsDeferredJobArray(),
+                NormalErrorWeight = Options.PreserveShading ? NormalError.DevWeight : 0f,
                 VertexTangentBuffer = VertexTangentBuffer.AsDeferredJobArray(),
                 VertexColorBuffer = VertexColorBuffer.AsDeferredJobArray(),
                 VertexTexCoord0Buffer = VertexTexCoord0Buffer.AsDeferredJobArray(),
@@ -1418,6 +1419,8 @@ namespace Touma.MeshSimplification
                 VertexPlaneCounts = VertexPlaneCounts.AsArray(),
                 VertexPosePositions = VertexPosePositions.AsArray(),
                 VertexPoseQuadrics = VertexPoseQuadrics.AsArray(),
+                VertexNormalBuffer = VertexNormalBuffer.AsDeferredJobArray(),
+                NormalErrorWeight = Options.PreserveShading ? NormalError.DevWeight : 0f,
                 VertexBlendIndicesBuffer = VertexBlendIndicesBuffer.AsDeferredJobArray(),
                 VertexContainingSubMeshIndices = VertexContainingSubMeshIndices.AsDeferredJobArray(),
                 PreserveBorderEdgesBoneIndices = preserveBorderEdgesBoneIndices,

@@ -110,7 +110,12 @@ namespace Touma.MeshSimplification
             VertexPlaneCounts = VertexPlaneCounts,
             VertexPosePositions = VertexPosePositions,
             VertexPoseQuadrics = VertexPoseQuadrics,
+            VertexNormalBuffer = VertexNormalBuffer,
+            NormalErrorWeight = NormalErrorWeight,
         };
+
+        /// <summary>See <see cref="NormalError"/>.</summary>
+        public float NormalErrorWeight;
 
         PreservedVertexPredicator PreservedVertexPredicator => new()
         {

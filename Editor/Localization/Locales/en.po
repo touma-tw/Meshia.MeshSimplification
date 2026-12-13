@@ -123,6 +123,12 @@ msgstr "Preserve Small Parts"
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveSmallParts.tooltip"
 msgstr "Keeps small separate parts such as metal eyelets, rings, buttons and rivets round: they are never reduced more than the mesh as a whole.\nTurn it on for garments with small hardware. On meshes whose small parts do not matter (teeth inside a face) it spends triangles there."
 
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.label"
+msgstr "Preserve Shading"
+
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.tooltip"
+msgstr "Keeps the reflections and highlights of glossy or metallic parts such as gold straps and trims by also preserving their normals.\nIt costs shape accuracy, so leave it off for faces, bodies and hair."
+
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.Advanced"
 msgstr "Advanced"
 

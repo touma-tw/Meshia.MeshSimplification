@@ -3,6 +3,7 @@
     <ui:Toggle label="Preserve Texture Mapping" binding-path="UseAttributeAwareError" />
     <ui:Toggle label="Preserve Border Edges" binding-path="PreserveBorderEdges" />
     <ui:Toggle label="Preserve Small Parts" binding-path="PreserveSmallParts" />
+    <ui:Toggle label="Preserve Shading" binding-path="PreserveShading" />
     <ui:Foldout text="Advanced" value="false" name="AdvancedFoldout">
         <ui:FloatField label="UV Error Weight" value="1" binding-path="UvErrorWeight" />
         <ui:Slider label="Min Normal Dot" high-value="1" binding-path="MinNormalDot" low-value="-1" show-input-field="true" />

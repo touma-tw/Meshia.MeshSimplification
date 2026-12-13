@@ -12,6 +12,8 @@ namespace Touma.MeshSimplification
         public NativeArray<ErrorQuadric> VertexErrorQuadrics;
         public NativeArray<AttributeErrorQuadric> VertexAttributeErrorQuadrics;
         public NativeArray<float4> VertexTexCoord0Buffer;
+        public NativeArray<float4> VertexNormalBuffer;
+        public float NormalErrorWeight;
         public NativeParallelMultiHashMap<int, int> VertexContainingTriangles;
         public NativeBitArray VertexIsBorderEdgeBits;
         public NativeBitArray VertexIsUVSeamBits;
@@ -89,7 +91,8 @@ namespace Touma.MeshSimplification
                 {
                     return false;
                 }
-                cost += PoseError(x, y, LerpFactor(x, y, position));
+                var lerpFactor = LerpFactor(x, y, position);
+                cost += PoseError(x, y, lerpFactor) + ShadingError(x, y, lerpFactor);
                 merge = new VertexMerge
                 {
                     VertexAIndex = x,
@@ -272,7 +275,28 @@ namespace Touma.MeshSimplification
         /// <summary>
         /// Error of collapsing <paramref name="move"/> onto <paramref name="stay"/> at <paramref name="stay"/>'s position and UV.
         /// </summary>
-        readonly float PairCost(int move, int stay) => PairRestCost(move, stay) + PoseError(move, stay, 1f);
+        readonly float PairCost(int move, int stay) => PairRestCost(move, stay) + PoseError(move, stay, 1f) + ShadingError(move, stay, 1f);
+
+        /// <summary>
+        /// Shading change of merging <paramref name="a"/> and <paramref name="b"/> with normals interpolated by
+        /// <paramref name="t"/>: edge length squared times how far both normals turn. See <see cref="NormalError"/>.
+        /// </summary>
+        readonly float ShadingError(int a, int b, float t)
+        {
+            if (NormalErrorWeight <= 0f || VertexNormalBuffer.Length <= math.max(a, b))
+            {
+                return 0f;
+            }
+            var normalA = VertexNormalBuffer[a].xyz;
+            var normalB = VertexNormalBuffer[b].xyz;
+            var merged = math.normalizesafe(math.lerp(normalA, normalB, t));
+            if (math.all(merged == float3.zero))
+            {
+                return 0f;
+            }
+            var turn = (1f - math.dot(merged, normalA)) + (1f - math.dot(merged, normalB));
+            return NormalErrorWeight * math.distancesq(VertexPositionBuffer[a], VertexPositionBuffer[b]) * turn;
+        }
 
         readonly float PairRestCost(int move, int stay)
         {
