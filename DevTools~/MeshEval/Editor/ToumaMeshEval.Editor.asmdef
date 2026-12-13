@@ -8,6 +8,7 @@
         "Touma.MeshSimplification.Ndmf.Editor",
         "nadena.dev.modular-avatar.core",
         "nadena.dev.ndmf.runtime",
+        "nadena.dev.ndmf",
         "VRC.SDKBase",
         "Unity.Mathematics",
         "Unity.Collections"

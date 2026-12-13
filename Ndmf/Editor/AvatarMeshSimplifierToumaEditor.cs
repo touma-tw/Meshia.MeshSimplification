@@ -37,6 +37,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             RefreshEntries();
         }
 
+        /// <summary>Whether a renderer ends up in the uploaded avatar; entries that do not are left out of the totals.</summary>
+        private Func<Renderer, bool>? isUploaded;
+
         private void RefreshEntries()
         {
             if(Target.transform.parent == null)
@@ -46,7 +49,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             Undo.RecordObject(Target, "Get entries");
             try
             {
-                Target.RefreshEntries();
+                isUploaded = InactiveRendererVisibility.Create(Target.gameObject);
+                Target.RefreshEntries(isUploaded);
             }
             catch (InvalidOperationException e)
             {
@@ -437,7 +441,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             var target = Target;
             foreach (var entry in target.Entries)
             {
-                if (entry.IsValid(target))
+                if (entry.IsValid(target) && IsUploaded(entry))
                 {
                     totalCount += TryGetSimplifiedTriangleCount(entry, usePreview, out var triangleCount) ? triangleCount : 0;
                 }
@@ -445,13 +449,16 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             return totalCount;
         }
 
+        private bool IsUploaded(AvatarMeshSimplifierToumaRendererEntry entry)
+            => isUploaded == null || entry.GetTargetRenderer(Target) is not { } renderer || isUploaded(renderer);
+
         private int GetTotalOriginalTriangleCount()
         {
             var totalCount = 0;
             var target = Target;
             foreach (var entry in target.Entries)
             {
-                if (entry.IsValid(target))
+                if (entry.IsValid(target) && IsUploaded(entry))
                 {
                     totalCount += TryGetOriginalTriangleCount(entry, false, out var triangleCount) ? triangleCount : 0;
                 }
@@ -539,7 +546,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 {
                     var entry = entries[i];
 
-                    if (!entry.IsValid(target))
+                    if (!entry.IsValid(target) || !IsUploaded(entry))
                     {
                         continue;
                     }
@@ -567,7 +574,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     if (i == fixedIndex) continue;
 
                     var entry = entries[i];
-                    if (!entry.IsValid(target))
+                    if (!entry.IsValid(target) || !IsUploaded(entry))
                     {
                         continue;
                     }

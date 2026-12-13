@@ -30,11 +30,15 @@ namespace Touma.MeshSimplification.Ndmf
         [Tooltip("Keeps more detail where a mesh lies within a few millimeters of another layer, so simplification does not make skin or inner clothes poke through.")]
         public bool AvoidLayerClipping = true;
         
-        public void RefreshEntries()
+        /// <param name="isUploaded">
+        /// Decides whether a renderer ends up in the uploaded avatar (VRChat counts inactive renderers that a toggle can show,
+        /// while never shown or deleted ones are removed at upload). Null keeps the renderers of active GameObjects.
+        /// </param>
+        public void RefreshEntries(Func<Renderer, bool>? isUploaded = null)
         {
             using (ListPool<Renderer>.Get(out var ownedRenderers))
             {
-                GetOwnedRenderers(ownedRenderers);
+                GetOwnedRenderers(ownedRenderers, isUploaded);
                 var currentEntries = Entries.Select(t => t.GetTargetRenderer(this));
                 var addedEntries = ownedRenderers.Except(currentEntries).Where(AvatarMeshSimplifierToumaRendererEntry.IsValidTarget).Select(renderer => new AvatarMeshSimplifierToumaRendererEntry(renderer!)).ToArray();
 
@@ -44,7 +48,7 @@ namespace Touma.MeshSimplification.Ndmf
             
         }
 
-        private void GetOwnedRenderers(List<Renderer> ownedRenderers)
+        private void GetOwnedRenderers(List<Renderer> ownedRenderers, Func<Renderer, bool>? isUploaded)
         {
             var myScopeOrigin = transform.parent;
 
@@ -72,12 +76,13 @@ namespace Touma.MeshSimplification.Ndmf
 
                 using (ListPool<Renderer>.Get(out var childRenderers))
                 {
-                    myScopeOrigin.gameObject.GetComponentsInChildren(childRenderers);
+                    myScopeOrigin.gameObject.GetComponentsInChildren(true, childRenderers);
                     for (int i = 0; i < childRenderers.Count;)
                     {
                         Renderer? childRenderer = childRenderers[i];
 
-                        if (childRenderer is MeshRenderer or SkinnedMeshRenderer)
+                        if (childRenderer is MeshRenderer or SkinnedMeshRenderer
+                            && (isUploaded?.Invoke(childRenderer) ?? childRenderer.gameObject.activeInHierarchy))
                         {
                             i++;
                         }

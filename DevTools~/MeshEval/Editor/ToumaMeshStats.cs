@@ -104,6 +104,83 @@ namespace ToumaMeshEval
                         }
                 result.state = "done";
             };
+            ToumaMeshEvalServer.Commands["refreshEntries"] = (request, result, outDir) =>
+            {
+                var type = System.Type.GetType("Touma.MeshSimplification.Ndmf.Editor.InactiveRendererVisibility, Touma.MeshSimplification.Ndmf.Editor", true);
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar)
+                            foreach (var component in root.GetComponentsInChildren<Touma.MeshSimplification.Ndmf.AvatarMeshSimplifierTouma>(true))
+                            {
+                                var predicate = (System.Func<Renderer, bool>)type.GetMethod("Create").Invoke(null, new object[] { component.gameObject });
+                                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                                    if (!r.gameObject.activeInHierarchy && (r is SkinnedMeshRenderer || r is MeshRenderer))
+                                    {
+                                        var chain = new List<string>();
+                                        for (var t = r.transform; t != null && t != root.transform; t = t.parent) if (!t.gameObject.activeSelf) chain.Add("'" + t.name + "'");
+                                        result.notes.Add($"inactive {r.GetType().Name} '{r.name}' tris={(r is SkinnedMeshRenderer sm ? sm.sharedMesh?.triangles.Length / 3 : r.GetComponent<MeshFilter>()?.sharedMesh?.triangles.Length / 3)}: showable={predicate(r)} inactiveChain={string.Join(",", chain)}");
+                                        foreach (var c in root.GetComponentsInChildren<Component>(true))
+                                        {
+                                            if (c == null || c is Transform) continue;
+                                            using var so = new SerializedObject(c); var it = so.GetIterator();
+                                            while (it.Next(true))
+                                                if (it.propertyType == SerializedPropertyType.ObjectReference && it.objectReferenceValue != null
+                                                    && (it.objectReferenceValue == r.gameObject || (it.objectReferenceValue is Component oc && oc != null && oc.gameObject == r.gameObject))
+                                                    && !c.transform.IsChildOf(r.transform))
+                                                { result.notes.Add($"   ref by {c.gameObject.name}/{c.GetType().Name}.{it.propertyPath}"); break; }
+                                        }
+                                    }
+                                if (request.args == "apply") { Undo.RecordObject(component, "Refresh entries"); component.RefreshEntries(predicate); }
+                            }
+                result.state = "done";
+            };
+            ToumaMeshEvalServer.Commands["buildcount"] = (request, result, outDir) =>
+            {
+                GameObject source = null;
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar) source = root;
+                foreach (var mb in source.GetComponentsInChildren<MonoBehaviour>(true))
+                    if (mb != null && mb.GetType().FullName.Contains("VRCFury")) { result.notes.Add($"vrcfury|{mb.name}|{mb.GetType().Name}"); }
+                var built = nadena.dev.ndmf.AvatarProcessor.ManualProcessAvatar(source);
+                try
+                {
+                    long total = 0;
+                    foreach (var r in built.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (!(r is SkinnedMeshRenderer || r is MeshRenderer)) continue;
+                        var mesh = r is SkinnedMeshRenderer sm ? sm.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
+                        long tris = 0;
+                        if (mesh != null) for (int i = 0; i < mesh.subMeshCount; i++) if (mesh.GetTopology(i) == MeshTopology.Triangles) tris += mesh.GetIndexCount(i) / 3;
+                        total += tris;
+                        result.notes.Add($"built|{r.name}|active={(r.gameObject.activeInHierarchy ? 1 : 0)}|{tris}");
+                    }
+                    result.notes.Add($"total|{total}");
+                }
+                finally { Object.DestroyImmediate(built); }
+                result.state = "done";
+            };
+            ToumaMeshEvalServer.Commands["vrcfury"] = (request, result, outDir) =>
+            {
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar)
+                            foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
+                            {
+                                if (mb == null || !mb.GetType().FullName.Contains("VRCFury")) continue;
+                                var path = new List<string>(); for (var t = mb.transform; t != null && t != root.transform; t = t.parent) path.Insert(0, (t.gameObject.activeSelf ? "" : "!") + t.name);
+                                using var so = new SerializedObject(mb); var it = so.GetIterator(); var types = new List<string>(); var refs = new List<string>();
+                                while (it.Next(true))
+                                {
+                                    if (it.propertyType == SerializedPropertyType.ManagedReference && !string.IsNullOrEmpty(it.managedReferenceFullTypename)) types.Add(it.managedReferenceFullTypename.Split(' ').Last().Split('.').Last());
+                                    if (it.propertyType == SerializedPropertyType.ObjectReference && it.objectReferenceValue is GameObject g) refs.Add(g.name);
+                                    if (it.propertyType == SerializedPropertyType.String && it.name.ToLower().Contains("path") && it.stringValue != "") refs.Add("path:" + it.stringValue);
+                                    if (it.propertyType == SerializedPropertyType.Boolean && (it.name.Contains("default") || it.name.Contains("Default"))) refs.Add(it.name + "=" + it.boolValue);
+                                }
+                                result.notes.Add($"{string.Join("/", path)} :: {string.Join(",", types.Distinct())} :: {string.Join(",", refs.Distinct().Take(8))}");
+                            }
+                result.state = "done";
+            };
             ToumaMeshEvalServer.Commands["deviation"] = (request, result, outDir) =>
             {
                 Renderer renderer = null;
