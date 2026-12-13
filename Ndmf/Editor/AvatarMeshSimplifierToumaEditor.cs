@@ -295,6 +295,29 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     }
                 });
 
+                // Clicking the orange actual count sets the target to it (the lowest count the limits allow).
+                if (itemRoot.Q<Label>("ActualTriangleCountLabel") is { } actualTriangleCountLabel)
+                {
+                    actualTriangleCountLabel.RegisterCallback<ClickEvent>(_ =>
+                    {
+                        if (itemRoot.userData is not int clickedIndex || clickedIndex < 0 || clickedIndex >= Target.Entries.Count
+                            || actualTriangleCountLabel.userData is not int reachable)
+                        {
+                            return;
+                        }
+                        serializedObject.Update();
+                        EntriesProperty.GetArrayElementAtIndex(clickedIndex)
+                            .FindPropertyRelative(nameof(AvatarMeshSimplifierToumaRendererEntry.TargetTriangleCount)).intValue = reachable;
+                        serializedObject.ApplyModifiedProperties();
+                        if (AutoAdjustEnabledProperty.boolValue)
+                        {
+                            AdjustQuality(clickedIndex);
+                            serializedObject.ApplyModifiedProperties();
+                        }
+                        UpdateEntryActualTriangleCount(itemRoot);
+                    });
+                }
+
                 targetTriangleCountField.schedule.Execute(() =>
                 {
                     if (!isEditingTargetTriangleCountField)
@@ -434,9 +457,11 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 var hasPreview = entry.GetTargetRenderer(Target) is { } renderer && AvatarMeshSimplifierToumaPreview.TriangleCountCache.ContainsKey(renderer);
                 var isOverflow = entry.Enabled && hasPreview && actualTriangleCount > entry.TargetTriangleCount;
                 actualLabel.style.display = isOverflow ? DisplayStyle.Flex : DisplayStyle.None;
-                actualLabel.text = isOverflow ? $"→ {actualTriangleCount}" : "";
+                actualLabel.text = isOverflow ? $"<u>→ {actualTriangleCount}</u>" : "";
+                actualLabel.enableRichText = true;
+                actualLabel.userData = isOverflow ? actualTriangleCount : null;
                 actualLabel.tooltip = isOverflow
-                    ? $"The target ({entry.TargetTriangleCount:N0}) cannot be reached: preserve options and the limits that keep layers from clipping stop the preview at {actualTriangleCount:N0}. The total uses this count."
+                    ? $"The target ({entry.TargetTriangleCount:N0}) cannot be reached: preserve options and the limits that keep layers from clipping stop the preview at {actualTriangleCount:N0}. The total uses this count.\nClick to set the target to {actualTriangleCount:N0}."
                     : "";
             }
         }
