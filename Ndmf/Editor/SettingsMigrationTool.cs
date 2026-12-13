@@ -201,9 +201,63 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             foreach (var field in fields)
             {
                 var prop = so.FindProperty(field);
-                if (prop != null) dso.CopyFromSerializedProperty(prop);
+                var target = dso.FindProperty(field);
+                if (prop != null && target != null) CopyByName(prop, target);
             }
             dso.ApplyModifiedProperties();
+        }
+
+        /// <summary>
+        /// Copies a property field by field, matching children by name. <c>CopyFromSerializedProperty</c> silently copies
+        /// nothing when the managed types differ (the old entry type is not ours), which lost every migrated target.
+        /// </summary>
+        static void CopyByName(SerializedProperty source, SerializedProperty destination)
+        {
+            if (source.isArray && source.propertyType != SerializedPropertyType.String)
+            {
+                if (!destination.isArray) return;
+                destination.arraySize = source.arraySize;
+                for (var i = 0; i < source.arraySize; i++)
+                {
+                    CopyByName(source.GetArrayElementAtIndex(i), destination.GetArrayElementAtIndex(i));
+                }
+                return;
+            }
+            if (source.propertyType == SerializedPropertyType.Generic)
+            {
+                var child = source.Copy();
+                var end = source.GetEndProperty();
+                if (!child.NextVisible(true)) return;
+                while (!SerializedProperty.EqualContents(child, end))
+                {
+                    var target = destination.FindPropertyRelative(child.name);
+                    if (target != null) CopyByName(child, target);
+                    if (!child.NextVisible(false)) break;
+                }
+                return;
+            }
+            if (source.propertyType != destination.propertyType) return;
+            switch (source.propertyType)
+            {
+                case SerializedPropertyType.Integer:
+                case SerializedPropertyType.LayerMask:
+                case SerializedPropertyType.Character:
+                    destination.longValue = source.longValue; break;
+                case SerializedPropertyType.Boolean: destination.boolValue = source.boolValue; break;
+                case SerializedPropertyType.Float: destination.doubleValue = source.doubleValue; break;
+                case SerializedPropertyType.String: destination.stringValue = source.stringValue; break;
+                case SerializedPropertyType.Enum: destination.enumValueFlag = source.enumValueFlag; break;
+                case SerializedPropertyType.ObjectReference: destination.objectReferenceValue = source.objectReferenceValue; break;
+                case SerializedPropertyType.Color: destination.colorValue = source.colorValue; break;
+                case SerializedPropertyType.Vector2: destination.vector2Value = source.vector2Value; break;
+                case SerializedPropertyType.Vector3: destination.vector3Value = source.vector3Value; break;
+                case SerializedPropertyType.Vector4: destination.vector4Value = source.vector4Value; break;
+                case SerializedPropertyType.Quaternion: destination.quaternionValue = source.quaternionValue; break;
+                case SerializedPropertyType.Rect: destination.rectValue = source.rectValue; break;
+                case SerializedPropertyType.Bounds: destination.boundsValue = source.boundsValue; break;
+                case SerializedPropertyType.AnimationCurve: destination.animationCurveValue = source.animationCurveValue; break;
+                default: destination.boxedValue = source.boxedValue; break;
+            }
         }
 
         static string Path(GameObject go)

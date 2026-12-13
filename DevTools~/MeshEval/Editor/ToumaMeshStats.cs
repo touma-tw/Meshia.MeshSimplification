@@ -206,6 +206,115 @@ namespace ToumaMeshEval
                                 }
                 result.state = "done";
             };
+            ToumaMeshEvalServer.Commands["migratetest"] = (request, result, outDir) =>
+            {
+                // args: "" = list avatars with an old cascading component; "<avatar>" = migrate a clone and compare.
+                var oldType = System.AppDomain.CurrentDomain.GetAssemblies().SelectMany(x => { try { return x.GetTypes(); } catch { return new System.Type[0]; } })
+                    .First(t => t.Name == "MeshiaCascadingAvatarMeshSimplifier");
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                    {
+                        var olds = root.GetComponentsInChildren(oldType, true);
+                        if (olds.Length == 0) continue;
+                        if (string.IsNullOrEmpty(request.args)) { result.notes.Add($"{root.name}: old={olds.Length}"); continue; }
+                        if (root.name != request.args) continue;
+                        var clone = Object.Instantiate(root);
+                        clone.name = root.name + "__migratetest";
+                        try
+                        {
+                            var old = clone.GetComponentsInChildren(oldType, true)[0];
+                            var so = new SerializedObject(old);
+                            var entries = so.FindProperty("Entries");
+                            var before = new Dictionary<string, int>();
+                            var extra = new Dictionary<string, string>();
+                            var oldBudget = so.FindProperty("TargetTriangleCount").intValue;
+                            for (int i = 0; i < entries.arraySize; i++)
+                            {
+                                var e = entries.GetArrayElementAtIndex(i);
+                                before[e.FindPropertyRelative("RendererObjectReference.referencePath").stringValue] = e.FindPropertyRelative("TargetTriangleCount").intValue;
+                                extra[e.FindPropertyRelative("RendererObjectReference.referencePath").stringValue] =
+                                    $"{e.FindPropertyRelative("Enabled").boolValue}|{e.FindPropertyRelative("Fixed").boolValue}|{e.FindPropertyRelative("PreserveBorderEdgesBones").ulongValue}|{e.FindPropertyRelative("Options.PreserveBorderEdges").boolValue}|{e.FindPropertyRelative("Options.UseAttributeAwareError").boolValue}|{e.FindPropertyRelative("Options.MinNormalDot").floatValue}";
+                            }
+                            var tool = System.Type.GetType("Touma.MeshSimplification.Ndmf.Editor.SettingsMigrationTool, Touma.MeshSimplification.Ndmf.Editor", true);
+                            var migrate = tool.GetMethod("MigrateOne", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                            var report = new System.Text.StringBuilder(); object[] args = { old, report, 0 };
+                            migrate.Invoke(null, args);
+                            var dst = clone.GetComponentInChildren<Touma.MeshSimplification.Ndmf.AvatarMeshSimplifierTouma>(true);
+                            int same = 0, diff = 0, missing = 0;
+                            foreach (var kv in before)
+                            {
+                                var entry = dst.Entries.FirstOrDefault(x => x.RendererObjectReference.referencePath == kv.Key);
+                                if (entry == null) { missing++; result.notes.Add($"  missing {kv.Key}"); continue; }
+                                var got = $"{entry.Enabled}|{entry.Fixed}|{entry.PreserveBorderEdgesBones}|{entry.Options.PreserveBorderEdges}|{entry.Options.UseAttributeAwareError}|{entry.Options.MinNormalDot}";
+                                if (got != extra[kv.Key]) result.notes.Add($"  fields {kv.Key}: old={extra[kv.Key]} new={got}");
+                                if (entry.TargetTriangleCount == kv.Value) same++; else { diff++; if (diff <= 8) result.notes.Add($"  diff {kv.Key}: old={kv.Value} new={entry.TargetTriangleCount}"); }
+                            }
+                            result.notes.Add($"budget old={oldBudget} new={dst.TargetTriangleCount}");
+                            result.notes.Add($"{root.name}: oldEntries={before.Count} newEntries={dst.Entries.Count} same={same} diff={diff} missing={missing}");
+                        }
+                        finally { Object.DestroyImmediate(clone); }
+                    }
+                result.state = "done";
+            };
+            ToumaMeshEvalServer.Commands["migrationcheck"] = (request, result, outDir) =>
+            {
+                // For scene avatars that now carry the Touma component: does their prefab source still hold the old
+                // component with settings? args "restore:<avatar>" copies the old settings onto the scene component.
+                var oldType = System.AppDomain.CurrentDomain.GetAssemblies().SelectMany(x => { try { return x.GetTypes(); } catch { return new System.Type[0]; } })
+                    .First(t => t.Name == "MeshiaCascadingAvatarMeshSimplifier");
+                var tool = System.Type.GetType("Touma.MeshSimplification.Ndmf.Editor.SettingsMigrationTool, Touma.MeshSimplification.Ndmf.Editor", true);
+                var copy = tool.GetMethod("CopyFields", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                    {
+                        var dst = root.GetComponentInChildren<Touma.MeshSimplification.Ndmf.AvatarMeshSimplifierTouma>(true);
+                        if (dst == null || root.GetComponentsInChildren(oldType, true).Length > 0) continue;
+                        var sourceRoot = PrefabUtility.GetCorrespondingObjectFromSource(root);
+                        if (sourceRoot == null) continue;
+                        var olds = sourceRoot.GetComponentsInChildren(oldType, true);
+                        if (olds.Length == 0) continue;
+                        var oldSo = new SerializedObject(olds[0]);
+                        var entries = oldSo.FindProperty("Entries");
+                        int diff = 0, fresh = 0, total = entries.arraySize;
+                        for (int i = 0; i < total; i++)
+                        {
+                            var e = entries.GetArrayElementAtIndex(i);
+                            var path = e.FindPropertyRelative("RendererObjectReference.referencePath").stringValue;
+                            var t = e.FindPropertyRelative("TargetTriangleCount").intValue;
+                            var n = dst.Entries.FirstOrDefault(x => x.RendererObjectReference.referencePath == path);
+                            if (n == null || n.TargetTriangleCount != t) diff++;
+                        }
+                        foreach (var n in dst.Entries) { var go = n.RendererObjectReference.Get(dst); var r = go != null ? go.GetComponent<Renderer>() : null; var m = r is SkinnedMeshRenderer sm ? sm.sharedMesh : r != null ? r.GetComponent<MeshFilter>()?.sharedMesh : null; if (m != null && n.TargetTriangleCount == m.triangles.Length / 3) fresh++; }
+                        result.notes.Add($"{root.name}: prefab={AssetDatabase.GetAssetPath(sourceRoot)} oldEntries={total} newEntries={dst.Entries.Count} differ={diff} newAtFullCount={fresh}");
+                        if (request.args == "restore:" + root.name)
+                        {
+                            // Only entries the inspector recreated at full count take the old settings; values changed since stay.
+                            var copyByName = tool.GetMethod("CopyByName", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                            var dstSo = new SerializedObject(dst);
+                            var dstEntries = dstSo.FindProperty("Entries");
+                            for (int i = 0; i < dstEntries.arraySize; i++)
+                            {
+                                var ne = dstEntries.GetArrayElementAtIndex(i);
+                                var path = ne.FindPropertyRelative("RendererObjectReference.referencePath").stringValue;
+                                var go = dst.Entries[i].RendererObjectReference.Get(dst);
+                                var r = go != null ? go.GetComponent<Renderer>() : null;
+                                var m = r is SkinnedMeshRenderer sm2 ? sm2.sharedMesh : r != null ? r.GetComponent<MeshFilter>()?.sharedMesh : null;
+                                var full = m != null ? m.triangles.Length / 3 : -1;
+                                var current = ne.FindPropertyRelative("TargetTriangleCount").intValue;
+                                SerializedProperty match = null;
+                                for (int j = 0; j < entries.arraySize; j++)
+                                    if (entries.GetArrayElementAtIndex(j).FindPropertyRelative("RendererObjectReference.referencePath").stringValue == path) match = entries.GetArrayElementAtIndex(j);
+                                if (match == null) { result.notes.Add($"  keep {path}: {current} (not in the old settings)"); continue; }
+                                var oldTarget = match.FindPropertyRelative("TargetTriangleCount").intValue;
+                                if (current != full) { result.notes.Add($"  keep {path}: {current} (changed after migration; old was {oldTarget})"); continue; }
+                                copyByName.Invoke(null, new object[] { match, ne });
+                                result.notes.Add($"  restore {path}: {current} -> {oldTarget}");
+                            }
+                            dstSo.ApplyModifiedProperties();
+                        }
+                    }
+                result.state = "done";
+            };
             ToumaMeshEvalServer.Commands["deviation"] = (request, result, outDir) =>
             {
                 Renderer renderer = null;
