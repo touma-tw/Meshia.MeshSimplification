@@ -21,6 +21,7 @@ namespace Touma.MeshSimplification
         /// </summary>
         [ReadOnly]
         public NativeHashSet<int2> BorderEdges;
+        public double BorderWeight;
         [ReadOnly]
         public NativeArray<ErrorQuadric> TriangleErrorQuadrics;
         [WriteOnly]
@@ -76,7 +77,7 @@ namespace Touma.MeshSimplification
                         {
                             continue;
                         }
-                        vertexErrorQuadric += new ErrorQuadric(new Plane(boundaryNormal, edgeStart)) * BorderConstraint.Weight;
+                        vertexErrorQuadric += new ErrorQuadric(new Plane(boundaryNormal, edgeStart)) * BorderWeight;
                     }
                 }
             }

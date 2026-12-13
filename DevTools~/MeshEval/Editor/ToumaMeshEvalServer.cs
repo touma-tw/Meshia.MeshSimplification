@@ -137,7 +137,16 @@ namespace ToumaMeshEval
     [InitializeOnLoad]
     public static class ToumaMeshEvalServer
     {
-        public static readonly string Root = Environment.GetEnvironmentVariable("TOUMA_MESH_EVAL_ROOT") ?? "D:/VR/MeshSimplification/_eval";
+        public static readonly string Root = Environment.GetEnvironmentVariable("TOUMA_MESH_EVAL_ROOT") ?? DefaultRoot();
+
+        /// <summary>The shared eval folder, or its subfolder named after this Unity project when one exists (several projects open at once).</summary>
+        static string DefaultRoot()
+        {
+            const string shared = "D:/VR/MeshSimplification/_eval";
+            var project = Path.GetFileName(Path.GetDirectoryName(Application.dataPath));
+            var own = Path.Combine(shared, "projects", project);
+            return Directory.Exists(own) ? own.Replace('\\', '/') : shared;
+        }
         /// <summary>Additional request commands registered by project-local tools.</summary>
         public static readonly Dictionary<string, Action<EvalRequest, EvalResult, string>> Commands = new();
         static double nextPoll;

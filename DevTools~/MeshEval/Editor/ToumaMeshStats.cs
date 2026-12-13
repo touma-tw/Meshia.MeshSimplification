@@ -1,0 +1,231 @@
+// Project-local analysis command: topology statistics of a renderer's mesh (dev only).
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace ToumaMeshEval
+{
+    [InitializeOnLoad]
+    static class ToumaMeshStats
+    {
+        static ToumaMeshStats()
+        {
+            ToumaMeshEvalServer.Commands["meshstats"] = (request, result, outDir) =>
+            {
+                Renderer renderer = null;
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar)
+                            renderer = root.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == request.renderer);
+                var mesh = renderer is SkinnedMeshRenderer smr ? smr.sharedMesh : renderer.GetComponent<MeshFilter>().sharedMesh;
+                var v = mesh.vertices;
+                var tris = mesh.triangles;
+                var exact = new Dictionary<Vector3, int>();
+                var weld = new int[v.Length];
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (!exact.TryGetValue(v[i], out var id)) exact[v[i]] = id = exact.Count;
+                    weld[i] = id;
+                }
+                result.notes.Add($"vertices={v.Length} exactPositions={exact.Count} triangles={tris.Length / 3} submeshes={mesh.subMeshCount} bounds={mesh.bounds.size.ToString("F4")}");
+                // near-coincident but not exact
+                foreach (var tol in new[] { 1e-6f, 1e-5f, 1e-4f, 5e-4f })
+                {
+                    var cell = new Dictionary<Vector3Int, List<int>>();
+                    var positions = exact.Keys.ToArray();
+                    for (int i = 0; i < positions.Length; i++)
+                    {
+                        var c = Vector3Int.FloorToInt(positions[i] / tol);
+                        if (!cell.TryGetValue(c, out var l)) cell[c] = l = new List<int>();
+                        l.Add(i);
+                    }
+                    int pairs = 0;
+                    var near = new HashSet<int>();
+                    for (int i = 0; i < positions.Length; i++)
+                    {
+                        var c = Vector3Int.FloorToInt(positions[i] / tol);
+                        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++)
+                            if (cell.TryGetValue(c + new Vector3Int(x, y, z), out var l))
+                                foreach (var j in l)
+                                    if (j > i && (positions[j] - positions[i]).sqrMagnitude <= tol * tol) { pairs++; near.Add(i); near.Add(j); }
+                    }
+                    result.notes.Add($"tol={tol}: nearPairs={pairs} positionsInvolved={near.Count}");
+                }
+                // border edges on the exactly welded mesh
+                var edges = new Dictionary<(int, int), int>();
+                for (int t = 0; t < tris.Length; t += 3)
+                    for (int e = 0; e < 3; e++)
+                    {
+                        int a = weld[tris[t + e]], b = weld[tris[t + (e + 1) % 3]];
+                        var key = a < b ? (a, b) : (b, a);
+                        edges[key] = edges.TryGetValue(key, out var n) ? n + 1 : 1;
+                    }
+                int border = edges.Values.Count(n => n == 1), manifold = edges.Values.Count(n => n == 2), over = edges.Values.Count(n => n > 2);
+                result.notes.Add($"weldedEdges={edges.Count} border={border} manifold={manifold} nonManifold={over}");
+                // degenerate / tiny triangles
+                int degenerate = 0;
+                var areas = new List<float>();
+                for (int t = 0; t < tris.Length; t += 3)
+                {
+                    var area = Vector3.Cross(v[tris[t + 1]] - v[tris[t]], v[tris[t + 2]] - v[tris[t]]).magnitude * 0.5f;
+                    if (area < 1e-12f) degenerate++;
+                    areas.Add(area);
+                }
+                areas.Sort();
+                result.notes.Add($"degenerate={degenerate} areaP10={areas[areas.Count / 10]:E2} median={areas[areas.Count / 2]:E2} p90={areas[areas.Count * 9 / 10]:E2}");
+                // connected components on welded mesh
+                var parent = Enumerable.Range(0, exact.Count).ToArray();
+                int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
+                for (int t = 0; t < tris.Length; t += 3) { parent[Find(weld[tris[t]])] = Find(weld[tris[t + 1]]); parent[Find(weld[tris[t]])] = Find(weld[tris[t + 2]]); }
+                var comp = new Dictionary<int, int>();
+                for (int t = 0; t < tris.Length; t += 3) { var r = Find(weld[tris[t]]); comp[r] = comp.TryGetValue(r, out var n) ? n + 1 : 1; }
+                var sizes = comp.Values.OrderByDescending(x => x).ToList();
+                result.notes.Add($"components={sizes.Count} largest=[{string.Join(",", sizes.Take(15))}] singles<=12tris={sizes.Count(x => x <= 12)}");
+                result.state = "done";
+            };
+            ToumaMeshEvalServer.Commands["components"] = (request, result, outDir) =>
+            {
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar)
+                        {
+                            foreach (var c in root.GetComponentsInChildren<Component>(true))
+                            {
+                                if (c == null) continue;
+                                var t = c.GetType().FullName;
+                                if (c is SkinnedMeshRenderer smr0 && c.gameObject.name == request.renderer)
+                                    for (int k = 0; k < smr0.sharedMesh.blendShapeCount; k++)
+                                        result.notes.Add($"  shape {smr0.sharedMesh.GetBlendShapeName(k)} = {smr0.GetBlendShapeWeight(k)}");
+                                if (c.gameObject.name == request.renderer || t.Contains("Remove") || t.Contains("Removal") || t.Contains("Shrink") || t.Contains("Mask"))
+                                    result.notes.Add($"{c.gameObject.name} ({(c.gameObject.activeInHierarchy ? "active" : "inactive")}): {t} enabled={(c is Behaviour b ? b.enabled.ToString() : "-")}");
+                            }
+                        }
+                result.state = "done";
+            };
+            ToumaMeshEvalServer.Commands["deviation"] = (request, result, outDir) =>
+            {
+                Renderer renderer = null;
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar)
+                            renderer = root.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == request.renderer);
+                var mesh = ((SkinnedMeshRenderer)renderer).sharedMesh;
+                foreach (var variant in request.variants)
+                {
+                    var options = Touma.MeshSimplification.MeshSimplifierOptions.Default;
+                    var box = new OptBox { o = options };
+                    JsonUtility.FromJsonOverwrite("{\"o\":" + variant.options + "}", box);
+                    var simplified = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                    Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(mesh,
+                        new Touma.MeshSimplification.MeshSimplificationTarget { Kind = Touma.MeshSimplification.MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = request.targetTriangles },
+                        box.o, simplified);
+                    Report(result, variant.name, mesh, simplified);
+                    Report(result, variant.name + "+shapes", WithShapes(mesh, (SkinnedMeshRenderer)renderer), WithShapes(simplified, (SkinnedMeshRenderer)renderer));
+                    Object.DestroyImmediate(simplified);
+                }
+                result.state = "done";
+            };
+        }
+
+        static Mesh WithShapes(Mesh mesh, SkinnedMeshRenderer source)
+        {
+            var copy = Object.Instantiate(mesh);
+            var v = mesh.vertices; var delta = new Vector3[v.Length]; var dn = new Vector3[v.Length]; var dt = new Vector3[v.Length];
+            for (int k = 0; k < mesh.blendShapeCount; k++)
+            {
+                var si = source.sharedMesh.GetBlendShapeIndex(mesh.GetBlendShapeName(k));
+                var w = si >= 0 ? source.GetBlendShapeWeight(si) / 100f : 0f;
+                if (w == 0) continue;
+                mesh.GetBlendShapeFrameVertices(k, mesh.GetBlendShapeFrameCount(k) - 1, delta, dn, dt);
+                for (int i = 0; i < v.Length; i++) v[i] += delta[i] * w;
+            }
+            copy.vertices = v;
+            return copy;
+        }
+
+        [System.Serializable] class OptBox { public Touma.MeshSimplification.MeshSimplifierOptions o; }
+
+        static float PointTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            var ab = b - a; var ac = c - a; var ap = p - a;
+            float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+            if (d1 <= 0 && d2 <= 0) return (p - a).magnitude;
+            var bp = p - b; float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+            if (d3 >= 0 && d4 <= d3) return (p - b).magnitude;
+            float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0 && d1 >= 0 && d3 <= 0) return (p - (a + ab * (d1 / (d1 - d3)))).magnitude;
+            var cp = p - c; float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+            if (d6 >= 0 && d5 <= d6) return (p - c).magnitude;
+            float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0 && d2 >= 0 && d6 <= 0) return (p - (a + ac * (d2 / (d2 - d6)))).magnitude;
+            float va = d3 * d6 - d5 * d4;
+            if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return (p - (b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))))).magnitude;
+            float denom = 1f / (va + vb + vc);
+            return (p - (a + ab * (vb * denom) + ac * (vc * denom))).magnitude;
+        }
+
+        static float[] Distances(Vector3[] points, Vector3[] v, int[] t, float cellSize)
+        {
+            var grid = new Dictionary<Vector3Int, List<int>>();
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                var min = Vector3.Min(Vector3.Min(v[t[i]], v[t[i + 1]]), v[t[i + 2]]);
+                var max = Vector3.Max(Vector3.Max(v[t[i]], v[t[i + 1]]), v[t[i + 2]]);
+                var lo = Vector3Int.FloorToInt(min / cellSize); var hi = Vector3Int.FloorToInt(max / cellSize);
+                for (int x = lo.x; x <= hi.x; x++) for (int y = lo.y; y <= hi.y; y++) for (int z = lo.z; z <= hi.z; z++)
+                {
+                    var k = new Vector3Int(x, y, z);
+                    if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<int>();
+                    l.Add(i);
+                }
+            }
+            var result = new float[points.Length];
+            for (int p = 0; p < points.Length; p++)
+            {
+                var c = Vector3Int.FloorToInt(points[p] / cellSize);
+                float best = float.MaxValue;
+                for (int r = 0; r < 6 && best > (r - 1) * cellSize; r++)
+                    for (int x = -r; x <= r; x++) for (int y = -r; y <= r; y++) for (int z = -r; z <= r; z++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(x), Mathf.Max(Mathf.Abs(y), Mathf.Abs(z))) != r) continue;
+                        if (!grid.TryGetValue(c + new Vector3Int(x, y, z), out var l)) continue;
+                        foreach (var i in l) best = Mathf.Min(best, PointTriangle(points[p], v[t[i]], v[t[i + 1]], v[t[i + 2]]));
+                    }
+                result[p] = best;
+            }
+            return result;
+        }
+
+        static void Report(EvalResult result, string name, Mesh original, Mesh simplified)
+        {
+            var ov = original.vertices; var ot = original.triangles;
+            var sv = simplified.vertices; var st = simplified.triangles;
+            var d = Distances(ov, sv, st, 0.004f);
+            // components on exactly welded original
+            var exact = new Dictionary<Vector3, int>(); var weld = new int[ov.Length];
+            for (int i = 0; i < ov.Length; i++) { if (!exact.TryGetValue(ov[i], out var id)) exact[ov[i]] = id = exact.Count; weld[i] = id; }
+            var parent = Enumerable.Range(0, exact.Count).ToArray();
+            int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
+            for (int i = 0; i < ot.Length; i += 3) { parent[Find(weld[ot[i]])] = Find(weld[ot[i + 1]]); parent[Find(weld[ot[i]])] = Find(weld[ot[i + 2]]); }
+            var groups = Enumerable.Range(0, ov.Length).GroupBy(i => Find(weld[i]));
+            var sorted = d.OrderBy(x => x).ToArray();
+            var back = Distances(sv, ov, ot, 0.004f).OrderBy(x => x).ToArray();
+            result.notes.Add($"[{name}] simp->orig p99={back[back.Length * 99 / 100] * 1000:F3} max={back[^1] * 1000:F3}mm");
+            var sn = simplified.normals; var on = original.normals;
+            // normal deviation: for each original vertex, nearest simplified vertex normal (rough)
+            result.notes.Add($"[{name}] tris={st.Length / 3} orig->simp mean={d.Average() * 1000:F3}mm p95={sorted[sorted.Length * 95 / 100] * 1000:F3} p99={sorted[sorted.Length * 99 / 100] * 1000:F3} max={sorted[^1] * 1000:F3}");
+            var comps = new List<(float score, string text)>();
+            foreach (var g in groups)
+            {
+                var idx = g.ToArray();
+                var b = new Bounds(ov[idx[0]], Vector3.zero); foreach (var i in idx) b.Encapsulate(ov[i]);
+                var ds = idx.Select(i => d[i]).OrderBy(x => x).ToArray();
+                var worst = idx.OrderByDescending(i => d[i]).First();
+                comps.Add((ds.Sum(), $"  comp verts={idx.Length} size={b.size.magnitude * 1000:F0}mm center={b.center.ToString("F3")} mean={ds.Average() * 1000:F3} p95={ds[ds.Length * 95 / 100] * 1000:F3} max={ds[^1] * 1000:F3} worstAt={ov[worst].ToString("F3")}"));
+            }
+            foreach (var c in comps.OrderByDescending(c => c.score).Take(12)) result.notes.Add(c.text);
+        }
+    }
+}

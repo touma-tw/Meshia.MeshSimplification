@@ -12,6 +12,10 @@ namespace Touma.MeshSimplification
         /// Weight of the plane through a border edge, perpendicular to its triangle, relative to a triangle plane.
         /// </summary>
         public const double Weight = 10.0;
+
+        // Development knobs (set by the eval server via reflection).
+        internal static double DevWeight = Weight;
+        internal static bool DevWeldSeams = true;
     }
 
     /// <summary>
@@ -27,10 +31,15 @@ namespace Touma.MeshSimplification
         [ReadOnly]
         public NativeBitArray VertexIsDiscardedBits;
         public NativeParallelMultiHashMap<int, int> VertexSeamPartners;
+        public bool Enabled;
 
         public void Execute()
         {
             VertexSeamPartners.Clear();
+            if (!Enabled)
+            {
+                return;
+            }
             var vertexCount = VertexPositionBuffer.Length;
             var verticesByPosition = new NativeParallelMultiHashMap<float3, int>(vertexCount, Allocator.Temp);
             for (int vertex = 0; vertex < vertexCount; vertex++)

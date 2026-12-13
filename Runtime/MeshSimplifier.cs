@@ -612,6 +612,7 @@ namespace Touma.MeshSimplification
                 VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
                 VertexIsDiscardedBits = VertexIsDiscardedBits,
                 VertexSeamPartners = VertexSeamPartners,
+                Enabled = BorderConstraint.DevWeldSeams,
             }.Schedule(JobHandle.CombineDependencies(constructVertexPositionBuffer, constructVertexIsDiscardedBits));
 
             NativeHashSet<int2> borderEdges = new(0, Allocator);
@@ -1279,6 +1280,7 @@ namespace Touma.MeshSimplification
                 Triangles = Triangles.AsDeferredJobArray(),
                 VertexContainingTriangles = VertexContainingTriangles,
                 BorderEdges = edges,
+                BorderWeight = BorderConstraint.DevWeight,
                 TriangleErrorQuadrics = triangleErrorQuadrics.AsDeferredJobArray(),
                 VertexErrorQuadrics = VertexErrorQuadrics.AsDeferredJobArray(),
             }.Schedule(VertexErrorQuadrics, JobsUtility.CacheLineSize,
@@ -1346,6 +1348,7 @@ namespace Touma.MeshSimplification
                 Triangles = Triangles.AsDeferredJobArray(),
                 VertexContainingTriangles = VertexContainingTriangles,
                 BorderEdges = edges,
+                BorderWeight = BorderConstraint.DevWeight,
                 TriangleAttributeErrorQuadrics = triangleAttributeErrorQuadrics.AsDeferredJobArray(),
                 VertexAttributeErrorQuadrics = VertexAttributeErrorQuadrics.AsDeferredJobArray(),
             }.Schedule(
