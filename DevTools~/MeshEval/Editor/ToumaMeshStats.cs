@@ -181,6 +181,31 @@ namespace ToumaMeshEval
                             }
                 result.state = "done";
             };
+            ToumaMeshEvalServer.Commands["previewcache"] = (request, result, outDir) =>
+            {
+                var asm = System.AppDomain.CurrentDomain.GetAssemblies().First(x => x.GetName().Name == "Touma.MeshSimplification.Ndmf.Editor");
+                var cache = (System.Collections.IDictionary)asm.GetType("Touma.MeshSimplification.Ndmf.Editor.Preview.AvatarMeshSimplifierToumaPreview")
+                    .GetField("TriangleCountCache", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.FlattenHierarchy).GetValue(null);
+                var removal = asm.GetType("Touma.MeshSimplification.Ndmf.Editor.AaoMeshRemoval").GetMethod("CreateRemainingMesh");
+                for (int s = 0; s < SceneManager.sceneCount; s++)
+                    foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
+                        if (root.name == request.avatar)
+                            foreach (var component in root.GetComponentsInChildren<Touma.MeshSimplification.Ndmf.AvatarMeshSimplifierTouma>(true))
+                                foreach (var entry in component.Entries)
+                                {
+                                    var go = entry.RendererObjectReference.Get(component);
+                                    if (go == null || !go.TryGetComponent<Renderer>(out var r)) continue;
+                                    var mesh = r is SkinnedMeshRenderer sm ? sm.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
+                                    if (mesh == null) continue;
+                                    int Tri(Mesh m) { long t = 0; for (int i = 0; i < m.subMeshCount; i++) t += m.GetIndexCount(i) / 3; return (int)t; }
+                                    var remaining = (Mesh)removal.Invoke(null, new object[] { r, mesh });
+                                    var aao = remaining != null ? Tri(remaining) : Tri(mesh);
+                                    if (remaining != null) Object.DestroyImmediate(remaining);
+                                    var cached = cache.Contains(r) ? cache[r].ToString() : "-";
+                                    result.notes.Add($"{r.name}|src={Tri(mesh)}|aaoRemaining={aao}|target={entry.TargetTriangleCount}|cache={cached}");
+                                }
+                result.state = "done";
+            };
             ToumaMeshEvalServer.Commands["deviation"] = (request, result, outDir) =>
             {
                 Renderer renderer = null;

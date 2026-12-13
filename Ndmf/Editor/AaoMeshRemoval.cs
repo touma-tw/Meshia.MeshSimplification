@@ -19,6 +19,37 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         /// or null when AAO is not installed, removes nothing, or <paramref name="mesh"/> does not match the renderer's mesh layout.
         /// All vertices are kept (unreferenced ones are dropped by the simplifier), so per vertex data stays aligned.
         /// </summary>
+        /// <summary>
+        /// Triangle count of <paramref name="renderer"/>'s own mesh once AAO has removed what it will remove: the most a
+        /// target can usefully ask for. Deterministic (no preview involved), so the inspector shows the same value every time.
+        /// </summary>
+        public static int CountRemainingTriangles(Renderer renderer, Mesh mesh)
+        {
+            var total = mesh.GetTriangleCount();
+#if ENABLE_AAO_MESH_REMOVAL
+            if (renderer is not SkinnedMeshRenderer skinned || skinned.sharedMesh != mesh || !mesh.isReadable) return total;
+            using var provider = Anatawa12.AvatarOptimizer.API.MeshRemovalProvider.GetForRenderer(skinned);
+            if (provider == null) return total;
+            var remaining = 0;
+            Span<int> triangle = stackalloc int[3];
+            for (var subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+            {
+                if (mesh.GetTopology(subMesh) != MeshTopology.Triangles) return total;
+                var indices = mesh.GetIndices(subMesh);
+                for (var i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    triangle[0] = indices[i];
+                    triangle[1] = indices[i + 1];
+                    triangle[2] = indices[i + 2];
+                    if (!provider.WillRemovePrimitive(MeshTopology.Triangles, subMesh, triangle)) remaining++;
+                }
+            }
+            return remaining;
+#else
+            return total;
+#endif
+        }
+
         public static Mesh? CreateRemainingMesh(Renderer renderer, Mesh mesh)
         {
 #if ENABLE_AAO_MESH_REMOVAL

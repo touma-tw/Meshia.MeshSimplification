@@ -134,7 +134,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             {
                 var current = GetTotalSimplifiedTriangleCount(true);
                 var sum = GetTotalOriginalTriangleCount();
-                var countLabel = $"Current: {current} / {sum}";
+                var pending = CountEntriesAwaitingPreview();
+                // Until the preview has simplified every entry, the total uses targets for the rest and can still move.
+                var countLabel = pending > 0 ? $"Current: {current} / {sum} (preview pending: {pending})" : $"Current: {current} / {sum}";
                 var labelWidth1 = 7f * countLabel.ToString().Count();
                 var isOverflow = TargetTriangleCountProperty.intValue < current;
                 if (isOverflow) EditorGUILayout.LabelField(countLabel + " - Overflow!", GUIStyleHelper.RedStyle, GUILayout.Width(labelWidth1));
@@ -211,7 +213,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 }
                 
 
-                if(TryGetOriginalTriangleCount(entry, true, out var originalTriangleCount))
+                if(TryGetOriginalTriangleCount(entry, false, out var originalTriangleCount))
                 {
                     targetTriangleCountSlider.highValue = originalTriangleCount;
 
@@ -255,11 +257,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 var optionsField = itemRoot.Q<PropertyField>("OptionsField");
                 var preserveBorderEdgesBonesFoldout = itemRoot.Q<Foldout>("PreserveBorderEdgesBonesFoldout");
 
-                // The numeric field shows the actual resulting triangle count (from preview) while idle, so when
-                // preserve options keep the result above the requested target (e.g. you ask for 0 but it can only
-                // reach 12345) you see the real achievable count. It stays editable: focus it to type an exact
-                // target. The field is driven manually (unbound) so the displayed actual result does not fight the
-                // typed target.
+                // The numeric field always shows the target, so a typed value stays as typed. When the preview result
+                // differs (preserve options or deviation limits keep it above the target), the actual count is shown
+                // next to it in orange. The field is driven manually (unbound) so it never fights the slider binding.
                 targetTriangleCountField.bindingPath = null;
                 targetTriangleCountField.isDelayed = true;
                 var isEditingTargetTriangleCountField = false;
@@ -267,7 +267,6 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 targetTriangleCountField.RegisterCallback<FocusInEvent>(_ =>
                 {
                     isEditingTargetTriangleCountField = true;
-                    // While editing, show the actual target value (not the displayed result) so editing starts from it.
                     if (itemRoot.userData is int editingIndex && editingIndex >= 0 && editingIndex < Target.Entries.Count)
                     {
                         targetTriangleCountField.SetValueWithoutNotify(Target.Entries[editingIndex].TargetTriangleCount);
@@ -282,7 +281,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                         return;
                     }
                     var editedEntry = Target.Entries[editedIndex];
-                    var maxTriangleCount = TryGetOriginalTriangleCount(editedEntry, true, out var originalCount) ? originalCount : int.MaxValue;
+                    var maxTriangleCount = TryGetOriginalTriangleCount(editedEntry, false, out var originalCount) ? originalCount : int.MaxValue;
                     var newTarget = Mathf.Clamp(changeEvent.newValue, 0, maxTriangleCount);
 
                     var editedEntryProperty = EntriesProperty.GetArrayElementAtIndex(editedIndex);
@@ -426,13 +425,20 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 return;
             }
 
-            field.SetValueWithoutNotify(actualTriangleCount);
+            field.SetValueWithoutNotify(entry.TargetTriangleCount);
+            field.style.color = new StyleColor(StyleKeyword.Null);
+            field.tooltip = "Target triangle count. Drag the slider or type a value.";
 
-            var isOverflow = entry.Enabled && actualTriangleCount > entry.TargetTriangleCount;
-            field.style.color = isOverflow ? new StyleColor(new Color(1f, 0.6f, 0.2f)) : new StyleColor(StyleKeyword.Null);
-            field.tooltip = isOverflow
-                ? $"The requested target ({entry.TargetTriangleCount:N0}) cannot be reached; preserve options keep it at {actualTriangleCount:N0}. Showing the actual result."
-                : "Actual resulting triangle count (from preview). Drag the slider to set the target.";
+            if (itemRoot.Q<Label>("ActualTriangleCountLabel") is { } actualLabel)
+            {
+                var hasPreview = entry.GetTargetRenderer(Target) is { } renderer && AvatarMeshSimplifierToumaPreview.TriangleCountCache.ContainsKey(renderer);
+                var isOverflow = entry.Enabled && hasPreview && actualTriangleCount > entry.TargetTriangleCount;
+                actualLabel.style.display = isOverflow ? DisplayStyle.Flex : DisplayStyle.None;
+                actualLabel.text = isOverflow ? $"→ {actualTriangleCount}" : "";
+                actualLabel.tooltip = isOverflow
+                    ? $"The target ({entry.TargetTriangleCount:N0}) cannot be reached: preserve options and the limits that keep layers from clipping stop the preview at {actualTriangleCount:N0}. The total uses this count."
+                    : "";
+            }
         }
 
         private int GetTotalSimplifiedTriangleCount(bool usePreview)
@@ -487,7 +493,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 
                 if (RendererUtility.GetMesh(targetRenderer) is { } mesh)
                 {
-                    triangleCount = Math.Min(mesh.GetTriangleCount(), entry.TargetTriangleCount);
+                    triangleCount = Math.Min(GetRemainingTriangleCount(targetRenderer, mesh), entry.TargetTriangleCount);
                     return true;
                 }
                 else
@@ -504,18 +510,12 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 triangleCount = -1;
                 return false;
             }
-            if (preferPreview && AvatarMeshSimplifierToumaPreview.TriangleCountCache.TryGetValue(targetRenderer, out var triCount))
-            {
-                triangleCount = triCount.proxy;
-                return true;
-            }
-            else
+            // What remains after Avatar Optimizer's removals, computed from the renderer's own mesh: the same value every
+            // time (the preview's proxy mesh depends on other previews and arrives late).
             {
                 if (RendererUtility.GetMesh(targetRenderer) is { } mesh)
                 {
-
-                    triangleCount = mesh.GetTriangleCount();
-
+                    triangleCount = GetRemainingTriangleCount(targetRenderer, mesh);
                     return true;
                 }
                 else
@@ -524,6 +524,36 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     return false;
                 }
             }
+        }
+
+        private int CountEntriesAwaitingPreview()
+        {
+            if (!AvatarMeshSimplifierToumaPreview.IsEnabled()) return 0;
+            var pending = 0;
+            foreach (var entry in Target.Entries)
+            {
+                if (entry.Enabled && entry.IsValid(Target) && IsUploaded(entry)
+                    && entry.GetTargetRenderer(Target) is { } renderer && renderer.gameObject.activeInHierarchy
+                    && !AvatarMeshSimplifierToumaPreview.TriangleCountCache.ContainsKey(renderer))
+                {
+                    pending++;
+                }
+            }
+            return pending;
+        }
+
+        readonly Dictionary<Renderer, (Mesh mesh, double time, int count)> remainingTriangleCounts = new();
+
+        private int GetRemainingTriangleCount(Renderer renderer, Mesh mesh)
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (remainingTriangleCounts.TryGetValue(renderer, out var cached) && cached.mesh == mesh && now - cached.time < 2.0)
+            {
+                return cached.count;
+            }
+            var count = AaoMeshRemoval.CountRemainingTriangles(renderer, mesh);
+            remainingTriangleCounts[renderer] = (mesh, now, count);
+            return count;
         }
 
         private void AdjustQuality(int fixedIndex = -1)
