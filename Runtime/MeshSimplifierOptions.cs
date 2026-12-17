@@ -136,7 +136,8 @@ namespace Touma.MeshSimplification
         /// <summary>
         /// Keeps the shading (vertex normals) of low poly parts that smooth normals make look round, such as metal straps and
         /// trims whose reflections show every lost vertex. The error of a merge then also counts how far the normals turn.
-        /// It costs geometric accuracy, so leave it off for faces, bodies and hair.
+        /// It costs geometric accuracy, so leave it off for faces, bodies and hair, and for parts carrying small metal
+        /// hardware (a leather corset's eyelets turned octagonal with it on).
         /// </summary>
         [Tooltip("Keeps the reflections and highlights of glossy or metallic parts (straps, trims) by also preserving their normals.\n" +
             "It costs shape accuracy, so leave it off for faces, bodies and hair.")]

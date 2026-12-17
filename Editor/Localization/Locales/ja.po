@@ -122,7 +122,7 @@ msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.label"
 msgstr "陰影を保持"
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.tooltip"
-msgstr "金色のストラップや縁取りなど、光沢・金属パーツの反射やハイライトを法線ごと保ちます。\n形状の精度を犠牲にするため、顔・体・髪ではオフのままにしてください。"
+msgstr "金色のストラップや縁取りなど、光沢・金属パーツの反射やハイライトを法線ごと保ちます。\n形状の精度を犠牲にするため、顔・体・髪、小さな金具の付いたパーツ(ハトメが八角形になります)ではオフのままにしてください。"
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.Advanced"
 msgstr "詳細設定"

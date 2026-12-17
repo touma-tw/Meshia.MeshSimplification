@@ -31,7 +31,7 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 | **Preserve Texture Mapping** | On | Keeps textures, prints and logos from stretching (UV in the error metric). Recommended for everything. |
 | **Preserve Border Edges** | Off | Locks open edges such as hems, cuffs and cut-outs. Hands and fingers are protected by the per-bone list regardless. |
 | **Preserve Small Parts** | Off | Keeps small separate parts round: metal eyelets, rings, buttons, rivets. Turn it on for garments with small hardware; it wastes triangles on meshes whose small parts do not matter (teeth inside a face). |
-| **Preserve Shading** | Off | Keeps the reflections of glossy or metallic parts (gold straps, trims) by also preserving their normals; without it even a light reduction can make their highlights wobble. It costs shape accuracy, so leave it off for faces, bodies and hair. Helps at mild reductions (about 70–90% kept), not at aggressive ones. |
+| **Preserve Shading** | Off | Keeps the reflections of glossy or metallic parts (gold straps, trims) by also preserving their normals; without it even a light reduction can make their highlights wobble. It costs shape accuracy, so leave it off for faces, bodies and hair, and for parts that carry small metal hardware (a leather corset with eyelets: the rings turned octagonal). Helps at mild reductions (about 70–90% kept), not at aggressive ones. |
 | **Avoid Clipping Between Layers** (cascading component) | On | See above. Very tight garments may keep a few more triangles than requested. |
 
 Rarely needed settings (UV error weight, normal flip threshold, surface curvature, barycentric interpolation, optimal position constraint) are under **Advanced**. *Smart Link* and *Preserve UV Seams* were retired: in tests they tore mouth corners and wasted the budget, and seams are now welded by the simplifier itself. Material boundaries are always preserved.
@@ -124,7 +124,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Preserve Texture Mapping** | 開 | 避免貼圖、印花、logo 被拉扯(把 UV 納入誤差)。建議一律開啟。 |
 | **Preserve Border Edges** | 關 | 鎖住下襬、袖口、挖空處等開放邊緣。手與手指由「依骨骼保護清單」保護,與此選項無關。 |
 | **Preserve Small Parts** | 關 | 讓金屬雞眼扣、環、鈕扣、鉚釘等小零件保持圓滑。有小金屬配件的衣服再開;小零件不重要的 mesh(例如臉裡的牙齒)會浪費面數。 |
-| **Preserve Shading** | 關 | 一併保留法線,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光;不開時即使只減一點,反光也可能變得歪扭。會犧牲形狀精度,臉、身體、頭髮請保持關閉。適合輕度減面(保留約 70–90%),大幅減面時幫助不大。 |
+| **Preserve Shading** | 關 | 一併保留法線,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光;不開時即使只減一點,反光也可能變得歪扭。會犧牲形狀精度,臉、身體、頭髮,以及帶有小金屬配件的部位(例如有雞眼扣的皮革馬甲,開了反而讓金屬環變八角形)請保持關閉。適合輕度減面(保留約 70–90%),大幅減面時幫助不大。 |
 | **Avoid Clipping Between Layers**(Cascading 元件) | 開 | 見上方說明。非常貼身的衣物可能會比目標多留一些面數。 |
 
 較少用到的設定(UV 誤差權重、法線翻轉門檻、表面曲率、重心座標內插、最佳位置限制)收在 **Advanced**。*Smart Link* 與 *Preserve UV Seams* 已停用:實測會撕裂嘴角、浪費面數,而接縫現在由減面器本身焊接。材質邊界一律保留。
@@ -195,7 +195,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Preserve Texture Mapping** | オン | テクスチャ・プリント・ロゴの歪みを防ぎます(UVを誤差に含める)。常にオンを推奨。 |
 | **Preserve Border Edges** | オフ | 裾・袖口・切り欠きなどの開いた縁を固定します。手と指はこの設定に関係なくボーン別リストで保護されます。 |
 | **Preserve Small Parts** | オフ | 金属のハトメ・リング・ボタン・リベットなど小さなパーツの丸みを保ちます。小さな金具のある衣装で有効にしてください。小さなパーツが重要でないメッシュ(顔の中の歯など)では三角形を無駄にします。 |
-| **Preserve Shading** | オフ | 法線も保持して、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。オフだと少し減らしただけでもハイライトが歪むことがあります。形状の精度を犠牲にするため、顔・体・髪ではオフのままに。軽い削減(70〜90% 程度残す)で効果があり、大幅な削減では効きません。 |
+| **Preserve Shading** | オフ | 法線も保持して、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。オフだと少し減らしただけでもハイライトが歪むことがあります。形状の精度を犠牲にするため、顔・体・髪、そして小さな金具の付いたパーツ(ハトメ付きのレザーコルセットではリングが八角形になりました)ではオフのままに。軽い削減(70〜90% 程度残す)で効果があり、大幅な削減では効きません。 |
 | **Avoid Clipping Between Layers**(Cascadingコンポーネント) | オン | 上記参照。非常にタイトな衣装では、目標より少し多く三角形が残ることがあります。 |
 
 あまり使わない設定(UV誤差の重み、法線反転のしきい値、表面曲率、重心座標補間、最適位置の制限)は **Advanced** にあります。*Smart Link* と *Preserve UV Seams* は廃止しました:テストでは口角を裂き、三角形を無駄にしていました。継ぎ目は簡略化処理自体が溶接します。マテリアル境界は常に保持されます。
