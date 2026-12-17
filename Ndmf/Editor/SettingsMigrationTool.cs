@@ -128,6 +128,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 var dst = old.gameObject.GetComponent<MeshSimplifier>();
                 if (dst == null) dst = Undo.AddComponent<MeshSimplifier>(old.gameObject);
                 CopyFields(old, dst, "target", "options");
+                Undo.RecordObject(dst, "Migrate settings");
+                dst.options = RecommendedOptions(dst.options);
                 Undo.DestroyObjectImmediate(old); // replace in place
                 report.AppendLine($"  • {Path(dst.gameObject)}  →  Mesh Simplifier");
                 return 1;
@@ -140,6 +142,11 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 var dst = old.gameObject.GetComponent<AvatarMeshSimplifierTouma>();
                 if (dst == null) dst = Undo.AddComponent<AvatarMeshSimplifierTouma>(old.gameObject);
                 CopyFields(old, dst, "Entries", "TargetTriangleCount", "AutoAdjustEnabled");
+                Undo.RecordObject(dst, "Migrate settings");
+                for (var i = 0; i < dst.Entries.Count; i++)
+                {
+                    dst.Entries[i] = dst.Entries[i] with { Options = RecommendedOptions(dst.Entries[i].Options) };
+                }
                 Undo.DestroyObjectImmediate(old); // replace in place
 
                 // Keep exactly one new component in this scope.
@@ -166,6 +173,19 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             }
 #endif
             return 0;
+        }
+
+        /// <summary>
+        /// Settings carried over keep only what the user tuned for each renderer: the target counts (copied with the
+        /// entries), enabled / fixed flags, Preserve Border Edges and its bones. All other options start from this fork's
+        /// defaults (Preserve Texture Mapping on, the rest off): several old options were measured to be useless or to
+        /// work against the newer features (Smart Link, UV seams, constrained positions), so old values would hurt.
+        /// </summary>
+        static MeshSimplifierOptions RecommendedOptions(MeshSimplifierOptions old)
+        {
+            var options = MeshSimplifierOptions.Default;
+            options.PreserveBorderEdges = old.PreserveBorderEdges;
+            return options;
         }
 
         static void ShowResult(int migrated, int strays, StringBuilder report)
