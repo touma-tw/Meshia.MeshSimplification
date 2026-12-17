@@ -2,7 +2,7 @@
 
 A fork of [**Meshia Mesh Simplification** by Ram.Type-0](https://github.com/RamType0/Meshia.MeshSimplification), a Burst-accelerated mesh simplification tool/library for Unity and VRChat.
 
-This fork keeps the original fast, asynchronous Job System + Burst core and adds **appearance-preserving** options aimed at avatar optimization: reducing texture distortion, suppressing self-intersection (clip-through), and keeping material / UV boundaries intact — plus a live "actual resulting triangle count" readout in the cascading avatar UI.
+This fork keeps the original fast, asynchronous Job System + Burst core and reworks the simplifier to **preserve appearance** on VRChat avatars: textures stay in place, seams stay closed, small hardware stays round, bent joints keep their shape and layered clothes do not clip — and the cascading avatar component predicts the uploaded triangle count.
 
 All original credit goes to Ram.Type-0. See the [original repository](https://github.com/RamType0/Meshia.MeshSimplification) and [documentation](https://ramtype0.github.io/Meshia.MeshSimplification/).
 
@@ -21,7 +21,10 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 - **Double precision error metric.** Avatar meshes sit ~1 m from their origin, where the original single-precision quadric error was mostly rounding noise. This alone removed the lip spikes and eye artifacts seen on faces.
 - **Welded seams.** Vertices split by UV seams or hard normals are kept together, so seams never crack open (no more holes on bodies at low triangle counts).
 - **Real borders only.** Border protection applies to true openings (hems, cuffs, cut-outs), using boundary planes that keep their shape while still allowing simplification along them.
-- **Layer-aware clipping avoidance** (cascading component). Where a mesh lies within a few millimeters of another layer (skin under a tight top), simplification is limited to a fraction of the gap, so skin and inner clothes do not poke through.
+- **Bent poses count.** The error is also measured with elbows, knees, wrists and fingers bent, so joints keep the rings they need to bend. Hands and fingers (the per-bone list) are not reduced at all by default.
+- **Layer-aware clipping avoidance** (cascading component). Where a mesh lies within a few millimeters of another layer (skin under a tight top), simplification is limited to a fraction of the gap, so skin and inner clothes do not poke through. A mesh's own back faces count too (thin ribbons, double-sided panels); for meshes that are double-sided everywhere (hair cards) this part is relaxed when the target could not be reached otherwise.
+- **Blend shapes kept on** (body-fit shapes such as slim legs) are taken into account, so merges are judged on the shape that is actually displayed.
+- **Triangle counts that match the upload** (cascading component). Geometry Avatar Optimizer removes later (Remove Mesh In Box / By BlendShape / By Mask) is removed before simplifying; inactive objects that an animation, a toggle or VRCFury turns on are listed and counted; objects under VRCFury *Delete During Upload* or tagged EditorOnly are left out.
 - **Correct blend shape normals** after merging (they used to be normalized like unit vectors).
 
 #### Options
@@ -39,13 +42,14 @@ Rarely needed settings (UV error weight, normal flip threshold, surface curvatur
 #### Tuning guide
 
 - **Faces:** most creators leave the face unreduced. If you do reduce it, about half the triangles with the defaults keeps expressions intact.
+- **Body:** reducing by more than about 40% (keeping less than ~60%) starts to show.
 - **Clothing:** keep *Preserve Texture Mapping* on. Large garments usually survive 15–35% of their triangles; turn on *Preserve Small Parts* for corsets, belts with eyelets and similar hardware.
 - **Hair:** strands are thin; keep a larger share (about half) than clothing.
 - **Small accessories:** little to gain; round parts turn into polygons quickly.
 
-#### Cascading avatar UI: actual triangle count
+#### Cascading avatar UI: targets and reachable counts
 
-In the **Avatar Mesh Simplification - Touma Fork**, each renderer row's numeric field shows the **actual resulting triangle count** from the NDMF preview (not just the requested target). If a preserve option keeps the result above your target — e.g. you ask for `0` but it can only reach `12345` — the field shows the real value and highlights it. The field stays editable: focus it to type an exact target.
+In the **Avatar Mesh Simplification - Touma Fork**, each renderer row shows the target you set, exactly as typed. The slider's maximum is the mesh's triangle count after Avatar Optimizer's removals, so it is the same every time. When preserve options or the clipping limits keep the NDMF preview above the target — e.g. you ask for `0` but it can only reach `12345` — the reachable count appears next to the field in orange; **click it** to set the target to that count. The total uses the preview's actual counts, and shows *(preview pending: N)* while some previews are still running.
 
 > Requires NDMF preview to be enabled (the same preview that powers the total count).
 
@@ -74,7 +78,7 @@ This fork is an **independent package** (`com.touma.meshia-simplification`) with
 Earlier builds of this fork were distributed under the original `com.ramtype0.meshia.mesh-simplification` id. If you used that build, or the original Meshia, a built-in tool copies your component settings onto this fork's components:
 
 1. **Keep the old package installed** and add `com.touma.meshia-simplification` next to it (they coexist).
-2. Select a GameObject that carries an old component — a **"Migrate to Touma Fork"** button appears at the top of its Inspector; click it. To convert a whole avatar at once, use **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** on the avatar root. Each old component is replaced in place by its new equivalent, keeping its settings.
+2. Select a GameObject that carries an old component — a **"Migrate to Touma Fork"** button appears at the top of its Inspector; click it. To convert a whole avatar at once, use **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** on the avatar root. Each old component is replaced in place by its new equivalent. The tuned values carry over — each renderer's target, its enabled / fixed flags and *Preserve Border Edges* with its bones, plus the budget and auto adjust; every other option starts from this fork's defaults (*Preserve Texture Mapping* on, the rest off), because several old options work against the newer features.
 3. When everything looks correct, **uninstall the old package**.
 
 > Migration must run while the old package is still installed — the old components have to be loadable, not shown as "missing script".
@@ -105,7 +109,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ## 繁體中文
 
-這是 [Ram.Type-0 的 Meshia Mesh Simplification](https://github.com/RamType0/Meshia.MeshSimplification) 的 fork。保留原本 Unity Job System + Burst 的高速非同步核心，新增以 **外觀保真** 為目標的選項（主要針對 VRChat 角色）：降低貼圖變形、抑制穿模、保留材質與 UV 邊界，並在 Cascading 介面即時顯示每個物件的實際面數。
+這是 [Ram.Type-0 的 Meshia Mesh Simplification](https://github.com/RamType0/Meshia.MeshSimplification) 的 fork。保留原本 Unity Job System + Burst 的高速非同步核心，針對 VRChat 角色重新調整減面演算法，以 **外觀保真** 為目標：貼圖不變形、接縫不裂開、小金屬配件保持圓形、關節彎曲不變形、多層衣物不穿模，Cascading 元件也能準確預估上傳後的面數。
 
 ### 這個 fork 新增了什麼
 
@@ -114,7 +118,10 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **雙精度誤差計算**:avatar 的 mesh 通常離原點約 1 公尺,原版的單精度誤差在那裡幾乎只剩捨入噪音。光是這點就消除了臉部嘴唇的尖刺與眼睛的破綻。
 - **接縫焊接**:因 UV 接縫或硬邊而分裂的頂點會一起移動,接縫不再裂開(低面數時身體不再出現破洞)。
 - **只保護真正的邊界**:邊界保護只作用在真正的開口(下襬、袖口、挖空處),並使用邊界平面約束,保持形狀的同時仍可沿邊界減面。
-- **避免層間穿模**(Cascading 元件):物件與其他層相距幾公釐內的區域,減面造成的偏移會被限制在間隙的一部分內,皮膚或內層衣物不會穿出。
+- **考慮彎曲姿勢**:誤差也會在手肘、膝蓋、手腕、手指彎曲的姿勢下計算,關節需要的環狀結構會被保留。手與手指(依骨骼保護清單)預設完全不減面。
+- **避免層間穿模**(Cascading 元件):物件與其他層相距幾公釐內的區域,減面造成的偏移會被限制在間隙的一部分內,皮膚或內層衣物不會穿出。同一網格的背面也算(薄緞帶、雙面布料);整片都是雙面的網格(例如髮片)若因此達不到目標,這部分限制會放寬。
+- **考慮常駐的 blendshape**(例如調整腿型的體型 blendshape):以實際顯示的形狀判斷要合併哪些頂點。
+- **面數與上傳結果一致**(Cascading 元件):Avatar Optimizer 之後會刪除的部分(Remove Mesh In Box / By BlendShape / By Mask)會先移除再減面;會被動畫、開關或 VRCFury 打開的停用物件會列入並計算;位於 VRCFury *Delete During Upload* 底下或標為 EditorOnly 的物件則排除。
 - **修正合併後的 blendshape 法線**(原本被當成單位向量正規化)。
 
 #### 選項
@@ -132,13 +139,14 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 #### 調參指南
 
 - **臉**:多數人臉部不減面。若要減,用預設值保留約一半面數,表情仍能維持。
+- **身體**:減超過約 40%(保留不到約 6 成)就會開始看得出來。
 - **衣服**:保持 *Preserve Texture Mapping* 開啟。大件衣服通常保留 15–35% 面數仍可接受;馬甲、有雞眼扣的皮帶等有小配件的衣物請開 *Preserve Small Parts*。
 - **頭髮**:髮束很細,建議保留比衣服高的比例(約一半)。
 - **小配件**:可省的面數少,圓形零件很快就會變成多邊形。
 
-#### Cascading 介面：實際面數
+#### Cascading 介面：目標與可達面數
 
-在 **Avatar Mesh Simplification - Touma Fork** 的清單中，每個 renderer 那一列的數字欄位會顯示 NDMF preview 的**實際簡化面數**（而非只是你要求的目標）。若保留選項讓結果降不到目標——例如你設 `0` 但只能到 `12345`——欄位會顯示實際值並標色提醒。欄位仍可編輯：點進去即可直接輸入目標。需開啟 NDMF preview。
+在 **Avatar Mesh Simplification - Touma Fork** 的清單中，每個 renderer 那一列的數字欄位顯示你設定的目標，輸入什麼就是什麼。拉桿上限是扣掉 Avatar Optimizer 刪除部分後的面數，每次都一樣。若保留選項或防穿模限制讓 NDMF preview 降不到目標——例如你設 `0` 但只能到 `12345`——欄位旁會用橘字顯示可達面數，**點一下**就會把目標設成該數字。總數使用 preview 的實際面數，還有 preview 沒算完時會顯示 *(preview pending: N)*。需開啟 NDMF preview。
 
 ### 安裝（新使用者）
 
@@ -165,7 +173,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 本 fork 早期版本是用原版 id `com.ramtype0.meshia.mesh-simplification` 發佈的。如果你用的是那個版本、或原版 Meshia，內建工具可把你的元件設定搬到本 fork 的新元件上：
 
 1. **先保留舊套件**，再把 `com.touma.meshia-simplification` 一起裝上（可並存）。
-2. 選取掛著舊元件的物件——它的 Inspector 最上方會出現 **「Migrate to Touma Fork」** 按鈕，點下去即可。要一次處理整個 avatar，對 avatar 根物件使用 **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)**。每個舊元件都會原地換成對應的新元件並保留設定。
+2. 選取掛著舊元件的物件——它的 Inspector 最上方會出現 **「Migrate to Touma Fork」** 按鈕，點下去即可。要一次處理整個 avatar，對 avatar 根物件使用 **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)**。每個舊元件都會原地換成對應的新元件。會沿用你調過的數值：每個 renderer 的目標面數、啟用與固定設定、*Preserve Border Edges* 及其保護骨骼，以及總預算與自動分配；其他選項一律從本 fork 的預設值開始(只開 *Preserve Texture Mapping*)，因為部分舊選項會和新功能互相牴觸。
 3. 確認一切正常後，**移除舊套件**。
 
 > 遷移必須在舊套件仍安裝的狀態下進行——舊元件要能載入，不能是「missing script」。
@@ -174,7 +182,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ## 日本語
 
-これは [Ram.Type-0 氏の Meshia Mesh Simplification](https://github.com/RamType0/Meshia.MeshSimplification) のフォークです。Unity Job System + Burst による高速・非同期処理の本体はそのままに、**見た目を保つ**ためのオプション（主に VRChat アバター向け）を追加しています。テクスチャの歪みの軽減、自己交差（メッシュの突き抜け）の抑制、マテリアル／UV 境界の保持に加え、Cascading UI に「実際の三角形数」表示を追加しました。
+これは [Ram.Type-0 氏の Meshia Mesh Simplification](https://github.com/RamType0/Meshia.MeshSimplification) のフォークです。Unity Job System + Burst による高速・非同期処理の本体はそのままに、VRChat アバターの**見た目を保つ**ことに特化して簡略化アルゴリズムを作り直しました。テクスチャが歪まない・継ぎ目が割れない・小さな金具が丸いまま・関節を曲げても崩れない・重ね着が突き抜けない、に加え、Cascading コンポーネントはアップロード後の三角形数を予測します。
 
 オリジナルの功績はすべて Ram.Type-0 氏に帰属します。[オリジナルのリポジトリ](https://github.com/RamType0/Meshia.MeshSimplification)・[ドキュメント](https://ramtype0.github.io/Meshia.MeshSimplification/)もご覧ください。
 
@@ -185,7 +193,10 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **倍精度の誤差計算**:アバターのメッシュは原点から約1 mの位置にあり、元の単精度の誤差計算ではほぼ丸め誤差だけになっていました。これだけで顔の唇のトゲや目の破綻が解消されました。
 - **継ぎ目の溶接**:UVの継ぎ目やハードエッジで分割された頂点を一緒に動かすため、継ぎ目が割れなくなりました(低ポリでも体に穴が開きません)。
 - **本当の縁だけを保護**:縁の保護は裾・袖口・切り欠きなどの本当の開口部にのみ適用され、形を保ったまま縁に沿った簡略化もできる境界平面を使います。
-- **レイヤー間の貫通防止**(Cascadingコンポーネント):他のレイヤーから数ミリ以内の部分では、簡略化による変位を隙間の一部に制限し、肌やインナーが突き抜けないようにします。
+- **曲げたポーズも考慮**:肘・膝・手首・指を曲げたポーズでも誤差を計算するため、関節に必要なリング状の構造が残ります。手と指(ボーン別リスト)は既定でまったく削減しません。
+- **レイヤー間の貫通防止**(Cascadingコンポーネント):他のレイヤーから数ミリ以内の部分では、簡略化による変位を隙間の一部に制限し、肌やインナーが突き抜けないようにします。同じメッシュの裏面も対象です(薄いリボン、両面の布)。全体が両面のメッシュ(髪の毛束など)で目標に届かない場合は、この部分の制限を緩めます。
+- **常時オンのブレンドシェイプを考慮**(脚を細くする体型調整など):実際に表示される形状でマージを判断します。
+- **アップロード結果と一致する三角形数**(Cascadingコンポーネント):Avatar Optimizer が後で削除する部分(Remove Mesh In Box / By BlendShape / By Mask)は簡略化の前に取り除きます。アニメーション・トグル・VRCFury で有効化される非アクティブなオブジェクトはリストに含めて数え、VRCFury の *Delete During Upload* 配下や EditorOnly のオブジェクトは除外します。
 - **マージ後のブレンドシェイプ法線を修正**(以前は単位ベクトルのように正規化されていました)。
 
 #### オプション
@@ -203,13 +214,14 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 #### チューニングガイド
 
 - **顔**:多くの人は顔を削減しません。削減する場合も、既定値で約半分を残せば表情は保たれます。
+- **体**:約 40% を超えて削減する(約 6 割未満しか残さない)と目立ち始めます。
 - **衣装**:*Preserve Texture Mapping* はオンのまま。大きな衣装は 15〜35% 程度まで減らせることが多いです。コルセットやハトメ付きベルトなど金具のある衣装は *Preserve Small Parts* をオンに。
 - **髪**:毛束が細いため、衣装より多め(約半分)を残してください。
 - **小物**:削減できる量が少なく、丸いパーツはすぐ多角形になります。
 
-#### Cascading UI：実際の三角形数
+#### Cascading UI：目標値と到達可能な数
 
-**Avatar Mesh Simplification - Touma Fork** のリストでは、各 renderer の行の数値フィールドが、要求した目標値ではなく **NDMF プレビューによる実際の三角形数** を表示します。保持オプションにより目標まで下がらない場合——たとえば `0` を指定しても `12345` までしか下がらない場合——実際の値を色付きで表示します。フィールドは編集可能で、フォーカスすれば正確な目標値を入力できます。
+**Avatar Mesh Simplification - Touma Fork** のリストでは、各 renderer の行の数値フィールドに入力した目標値がそのまま表示されます。スライダーの最大値は Avatar Optimizer による削除後の三角形数で、毎回同じ値になります。保持オプションや貫通防止の制限により NDMF プレビューが目標まで下がらない場合——たとえば `0` を指定しても `12345` までしか下がらない場合——到達可能な数がフィールドの横にオレンジ色で表示され、**クリックすると**その数が目標に設定されます。合計はプレビューの実際の数を使い、計算中のプレビューがある間は *(preview pending: N)* と表示されます。
 
 > NDMF プレビューを有効にする必要があります（合計数を表示しているものと同じプレビューです）。
 
@@ -238,7 +250,7 @@ VCC または ALCOM に **Touma VPM** リポジトリを追加し、パッケー
 本フォークの初期バージョンは、オリジナルの id `com.ramtype0.meshia.mesh-simplification` で配布されていました。その版、またはオリジナルの Meshia を使っていた場合、内蔵ツールがコンポーネントの設定を本フォークのコンポーネントへコピーします。
 
 1. **旧パッケージはそのまま残し**、`com.touma.meshia-simplification` を併せて導入します（共存できます）。
-2. 旧コンポーネントが付いた GameObject を選択すると、Inspector の上部に **「Migrate to Touma Fork」** ボタンが表示されるのでクリックします。アバター全体を一度に変換するには、アバターのルートで **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** を使います。各旧コンポーネントは設定を保ったまま、その場で新コンポーネントに置き換えられます。
+2. 旧コンポーネントが付いた GameObject を選択すると、Inspector の上部に **「Migrate to Touma Fork」** ボタンが表示されるのでクリックします。アバター全体を一度に変換するには、アバターのルートで **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** を使います。各旧コンポーネントはその場で新コンポーネントに置き換えられます。調整した値——各 renderer の目標三角形数、有効／固定の設定、*Preserve Border Edges* と保護ボーン、全体の予算と自動調整——は引き継がれ、その他のオプションは本フォークの既定値(*Preserve Texture Mapping* のみオン)になります。旧オプションの一部は新しい機能と相性が悪いためです。
 3. すべて問題なければ、**旧パッケージをアンインストール**します。
 
 > 移行は旧パッケージがインストールされている間に行う必要があります（旧コンポーネントが「missing script」ではなく読み込める状態であること）。
