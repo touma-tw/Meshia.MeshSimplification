@@ -1,0 +1,146 @@
+#nullable enable
+// Development-only: runs the VRChat upload preprocessing (VRCFury, NDMF, Avatar Optimizer) on a clone of an avatar and
+// reports, per renderer, what the simplifier received and produced, next to the preview's count. Command "buildcheck".
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Touma.MeshSimplification;
+using Touma.MeshSimplification.Ndmf;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace ToumaMeshEval
+{
+    [InitializeOnLoad]
+    public static class ToumaBuildCheck
+    {
+        static readonly List<string> Seen = new();
+
+        static double repaintUntil;
+
+        static ToumaBuildCheck()
+        {
+            ToumaMeshEvalServer.Commands["buildcheck"] = BuildCheck;
+            // The preview only runs while a scene view is drawn, which does not happen by itself in the background.
+            ToumaMeshEvalServer.Commands["repaint"] = (_, result, _) =>
+            {
+                repaintUntil = EditorApplication.timeSinceStartup + 5;
+                result.notes.Add($"scene views {SceneView.sceneViews.Count}");
+            };
+            EditorApplication.update += () =>
+            {
+                // Rendering the camera directly also works while the editor window is minimized.
+                if (EditorApplication.timeSinceStartup < repaintUntil && SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.camera.Render();
+            };
+        }
+
+        static void BuildCheck(EvalRequest request, EvalResult result, string outDir) 
+        {
+            var harmony = new Harmony("touma.build-check");
+            var simplify = AccessTools.TypeByName("Touma.MeshSimplification.Editor.EditorMeshSimplifier").GetMethods(AccessTools.allDeclared)
+                .First(m => m.Name == "SimplifyBatch" && m.GetParameters().Length == 2);
+            harmony.Patch(simplify, prefix: new HarmonyMethod(typeof(ToumaBuildCheck).GetMethod(nameof(Before), BindingFlags.Static | BindingFlags.NonPublic)),
+                postfix: new HarmonyMethod(typeof(ToumaBuildCheck).GetMethod(nameof(After), BindingFlags.Static | BindingFlags.NonPublic)));
+            Seen.Clear();
+            var source = Object.FindObjectsOfType<AvatarMeshSimplifierTouma>().First().GetComponentInParent<Animator>().gameObject;
+            clone = Object.Instantiate(source);
+            clone.name = source.name + "(Clone)";
+            try
+            {
+                if (request.args == "vrcfury") UseVrcFury(result);
+                if (request.args == "border")
+                    foreach (var entry in clone.GetComponentInChildren<AvatarMeshSimplifierTouma>(true).Entries) entry.Options.PreserveBorderEdges = true;
+                Predicted.Clear();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var component = clone.GetComponentInChildren<AvatarMeshSimplifierTouma>(true);
+                var map = AccessTools.TypeByName("Touma.MeshSimplification.Ndmf.Editor.MergedBones")?.GetMethod("Find").Invoke(null, new object[] { clone });
+                if (map != null)
+                {
+                    var first = clock.Elapsed.TotalMilliseconds;
+                    clock.Restart();
+                    AccessTools.TypeByName("Touma.MeshSimplification.Ndmf.Editor.MergedBones").GetMethod("Find").Invoke(null, new object[] { clone });
+                    result.notes.Add($"map first {first:F1} ms, again {clock.Elapsed.TotalMilliseconds:F1} ms, {((IDictionary)map.GetType().GetField("Targets").GetValue(map)).Count} bones");
+                    var resolve = (Func<Transform, Transform>)Delegate.CreateDelegate(typeof(Func<Transform, Transform>), map, "Resolve");
+                    var get = AccessTools.TypeByName("Touma.MeshSimplification.Ndmf.Editor.ProtectedBones").GetMethod("Get");
+                    foreach (var entry in component.Entries)
+                    {
+                        var target = entry.RendererObjectReference.Get(component);
+                        if (target != null) Predicted[target.name] = Set((BitArray?)get.Invoke(null, new object[] { clone, component, entry, resolve }));
+                    }
+                }
+                var callbacks = AccessTools.TypeByName("VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks");
+                var ok = callbacks.GetMethod("OnPreprocessAvatar", BindingFlags.Static | BindingFlags.Public).Invoke(null, new object[] { clone });
+                result.notes.Add($"preprocess ok={ok}");
+                result.notes.AddRange(Seen);
+                long total = 0;
+                foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
+                {
+                    var count = Triangles(MeshOf(renderer));
+                    if (count == 0) continue;
+                    total += count;
+                    result.notes.Add($"final|{renderer.name}|{count}|active={renderer.gameObject.activeInHierarchy}");
+                }
+                result.notes.Add($"final total|{total}");
+            }
+            finally
+            {
+                harmony.UnpatchAll("touma.build-check");
+                if (clone != null) Object.DestroyImmediate(clone);
+            }
+        }
+
+        static GameObject? clone;
+        static readonly Dictionary<string, int> Predicted = new();
+
+        static int Set(BitArray? bits) => bits == null ? 0 : bits.Cast<bool>().Count(b => b);
+
+        /// <summary>Replaces every Merge Armature with the equivalent VRCFury Armature Link.</summary>
+        static void UseVrcFury(EvalResult result)
+        {
+            var create = AccessTools.TypeByName("com.vrcfury.api.FuryComponents").GetMethod("CreateArmatureLink");
+            foreach (var merge in clone!.GetComponentsInChildren<nadena.dev.modular_avatar.core.ModularAvatarMergeArmature>(true))
+            {
+                var target = merge.mergeTargetObject;
+                if (target == null || !merge.gameObject.activeInHierarchy) continue;
+                foreach (Transform hips in merge.transform)
+                {
+                    if (!hips.name.Contains("Hips")) continue;
+                    var link = create.Invoke(null, new object[] { hips.gameObject });
+                    link.GetType().GetMethods().First(m => m.Name == "LinkTo" && m.GetParameters()[0].ParameterType == typeof(HumanBodyBones)).Invoke(link, new object[] { HumanBodyBones.Hips, "" });
+                    var model = AccessTools.Field(link.GetType(), "c").GetValue(link);
+                    foreach (var option in new[] { "recursive", "alignPosition", "alignRotation", "alignScale" }) AccessTools.Field(model.GetType(), option).SetValue(model, true);
+                    result.notes.Add("linked " + merge.name + "/" + hips.name);
+                }
+                Object.DestroyImmediate(merge);
+            }
+        }
+
+        static Mesh? MeshOf(Renderer renderer) => renderer is SkinnedMeshRenderer s ? s.sharedMesh : renderer.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
+
+        static long Triangles(Mesh? mesh)
+        {
+            long count = 0;
+            if (mesh != null) for (int i = 0; i < mesh.subMeshCount; i++) count += mesh.GetIndexCount(i) / 3;
+            return count;
+        }
+
+        static void Before()
+        {
+            var entries = clone!.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true).SelectMany(c => c.Entries.Select(e => e.RendererObjectReference.Get(c))).ToHashSet();
+            foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
+            {
+                var count = Triangles(MeshOf(renderer));
+                if (count > 0) Seen.Add($"before|{renderer.name}|predicted={(Predicted.TryGetValue(renderer.name, out var bits) ? bits : -1)}|{count}|active={renderer.gameObject.activeInHierarchy}|entry={entries.Contains(renderer.gameObject)}");
+            }
+        }
+
+        static void After(IReadOnlyList<(Mesh Mesh, MeshSimplificationTarget Target, MeshSimplifierOptions Options, BitArray? Bones, Mesh Destination)> __0)
+        {
+            foreach (var p in __0) Seen.Add($"simplified|{p.Mesh.name}|{Triangles(p.Mesh)}|target={p.Target.Value}|{Triangles(p.Destination)}|protected={Set(p.Bones)}");
+        }
+    }
+}
