@@ -1,3 +1,5 @@
+// Copyright (c) 2026 touma-tw (https://github.com/touma-tw/Meshia.MeshSimplification)
+// SPDX-License-Identifier: MIT
 #nullable enable
 // Development-only evaluation server for Touma Mesh Simplification.
 // Watches <Root>/request.json, simplifies a renderer of an avatar in the open scene with the requested

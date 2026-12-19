@@ -1,3 +1,5 @@
+// Copyright (c) 2026 touma-tw (https://github.com/touma-tw/Meshia.MeshSimplification)
+// SPDX-License-Identifier: MIT
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;

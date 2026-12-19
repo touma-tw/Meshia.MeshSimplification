@@ -1,3 +1,5 @@
+// Copyright (c) 2026 touma-tw (https://github.com/touma-tw/Meshia.MeshSimplification)
+// SPDX-License-Identifier: MIT
 #nullable enable
 
 namespace Touma.MeshSimplification

@@ -299,4 +299,4 @@ One-time setup: Settings → Actions → General → Workflow permissions → **
 
 ## License
 
-MIT License. Copyright (c) 2025 Ram.Type-0 (original author); fork modifications by touma-tw. See [LICENSE.md](LICENSE.md).
+MIT License. Copyright (c) 2025 Ram.Type-0 (original author); Copyright (c) 2026 touma-tw (fork modifications). See [LICENSE.md](LICENSE.md).

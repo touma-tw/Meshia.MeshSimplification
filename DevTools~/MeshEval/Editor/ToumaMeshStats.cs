@@ -1,3 +1,5 @@
+// Copyright (c) 2026 touma-tw (https://github.com/touma-tw/Meshia.MeshSimplification)
+// SPDX-License-Identifier: MIT
 // Project-local analysis command: topology statistics of a renderer's mesh (dev only).
 using System.Collections.Generic;
 using System.Linq;
