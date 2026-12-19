@@ -59,35 +59,77 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         /// </summary>
         public static Dictionary<Renderer, Vector3[][]> Sample(GameObject avatarRoot, IEnumerable<Renderer> renderers)
         {
-            var result = new Dictionary<Renderer, Vector3[][]>();
-            var targets = renderers.OfType<SkinnedMeshRenderer>().Where(r => r != null && r.sharedMesh != null).ToList();
-            if (targets.Count == 0
-                || !avatarRoot.TryGetComponent<Animator>(out var animator)
-                || animator.avatar == null
-                || !animator.avatar.isHuman)
+            var targets = renderers.ToList();
+            if (!CanSample(avatarRoot, targets))
             {
-                return result;
+                return new Dictionary<Renderer, Vector3[][]>();
+            }
+            using var skeleton = new PosedSkeleton(avatarRoot);
+            return skeleton.Sample(targets);
+        }
+
+        internal static bool CanSample(GameObject avatarRoot, IEnumerable<Renderer> renderers)
+            => renderers.Any(r => r is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)
+                && avatarRoot.TryGetComponent<Animator>(out var animator)
+                && animator.avatar != null
+                && animator.avatar.isHuman;
+
+        /// <summary>
+        /// Hidden copies of an avatar's Transform hierarchy, one at rest and one in each of the sampled poses. Creating them is
+        /// most of the cost of sampling, so the preview keeps them while <see cref="SkeletonSignature"/> stays the same.
+        /// </summary>
+        /// <remarks>
+        /// A copy is posed once and then left alone: writing a pose back from stored values would round it differently.
+        /// </remarks>
+        internal sealed class PosedSkeleton : IDisposable
+        {
+            readonly List<Dictionary<Transform, Transform>> mirrors = new();
+            readonly List<Transform> mirrorRoots = new();
+
+            /// <summary>False once something else destroyed the hidden objects.</summary>
+            public bool IsAlive => mirrorRoots.All(root => root != null);
+
+            public PosedSkeleton(GameObject avatarRoot)
+            {
+                try
+                {
+                    var avatar = avatarRoot.GetComponent<Animator>().avatar;
+                    AddMirror(avatarRoot);
+                    foreach (var pose in Poses)
+                    {
+                        var mirror = AddMirror(avatarRoot);
+                        foreach (var t in mirror.Values)
+                        {
+                            // The setters normalize, so the pose starts from clean rotations.
+                            t.localPosition = t.localPosition;
+                            t.localRotation = t.localRotation;
+                            t.localScale = t.localScale;
+                        }
+                        ApplyPose(avatarRoot, avatar, mirrorRoots[^1], mirror, pose);
+                    }
+                }
+                catch (Exception)
+                {
+                    Dispose();
+                    throw;
+                }
             }
 
-            var mirror = new Dictionary<Transform, Transform>();
-            var mirrorRoot = Mirror(avatarRoot.transform, null, mirror);
-            try
+            Dictionary<Transform, Transform> AddMirror(GameObject avatarRoot)
             {
-                var restPose = mirror.Values.ToDictionary(t => t, t => (t.localPosition, t.localRotation, t.localScale));
-                var rest = Bake(targets, mirror);
-                var posed = new List<Dictionary<SkinnedMeshRenderer, Vector3[]>>();
-                foreach (var pose in Poses)
-                {
-                    foreach (var (t, (position, rotation, scale)) in restPose)
-                    {
-                        t.localPosition = position;
-                        t.localRotation = rotation;
-                        t.localScale = scale;
-                    }
-                    ApplyPose(avatarRoot, animator.avatar, mirrorRoot, mirror, pose);
-                    posed.Add(Bake(targets, mirror));
-                }
+                var mirror = new Dictionary<Transform, Transform>();
+                mirrorRoots.Add(Mirror(avatarRoot.transform, null, mirror));
+                mirrors.Add(mirror);
+                return mirror;
+            }
 
+            public Dictionary<Renderer, Vector3[][]> Sample(IEnumerable<Renderer> renderers)
+            {
+                var result = new Dictionary<Renderer, Vector3[][]>();
+                var targets = renderers.OfType<SkinnedMeshRenderer>().Where(r => r != null && r.sharedMesh != null).ToList();
+                var baked = mirrors.Select(mirror => Bake(targets, mirror)).ToList();
+                var rest = baked[0];
+                var posed = baked.Skip(1).ToList();
                 foreach (var renderer in targets)
                 {
                     if (!rest.TryGetValue(renderer, out var restVertices) || posed.Any(p => !p.ContainsKey(renderer)))
@@ -111,12 +153,74 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     }
                     result[renderer] = samples.Select(p => p.Select(v => v * scale).ToArray()).ToArray();
                 }
+                return result;
             }
-            finally
+
+            public void Dispose()
             {
-                Object.DestroyImmediate(mirrorRoot.gameObject);
+                foreach (var root in mirrorRoots)
+                {
+                    if (root != null) Object.DestroyImmediate(root.gameObject);
+                }
+                mirrorRoots.Clear();
+                mirrors.Clear();
             }
-            return result;
+
+            List<Transform>? remaining;
+
+            /// <summary>
+            /// Destroys part of the hidden objects and returns true when none are left. The editor takes about 0.1 ms to destroy
+            /// any object, so a whole skeleton at once would be a visible hitch.
+            /// </summary>
+            public bool DisposeGradually(double milliseconds)
+            {
+                // Children come after their parents, so destroying from the end removes one object at a time.
+                remaining ??= mirrors.SelectMany(mirror => mirror.Values).ToList();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (remaining.Count > 0 && clock.Elapsed.TotalMilliseconds < milliseconds)
+                {
+                    var last = remaining[^1];
+                    remaining.RemoveAt(remaining.Count - 1);
+                    if (last != null) Object.DestroyImmediate(last.gameObject);
+                }
+                return remaining.Count == 0;
+            }
+        }
+
+        /// <summary>
+        /// Identifies everything <see cref="Sample"/> reads from the avatar besides the sampled renderers themselves.
+        /// </summary>
+        internal static Hash128 SkeletonSignature(GameObject avatarRoot)
+        {
+            var signature = new Hash128();
+            var animator = avatarRoot.GetComponent<Animator>();
+            signature.Append(animator != null && animator.avatar != null ? animator.avatar.GetInstanceID() : 0);
+            var root = avatarRoot.transform;
+            foreach (var transform in avatarRoot.GetComponentsInChildren<Transform>(true))
+            {
+                signature.Append(transform.GetInstanceID());
+                // Bones are matched by name.
+                signature.Append(transform.name);
+                var isRoot = transform == root;
+                var position = isRoot ? transform.position : transform.localPosition;
+                var rotation = isRoot ? transform.rotation : transform.localRotation;
+                var scale = isRoot ? transform.lossyScale : transform.localScale;
+                signature.Append(ref position);
+                signature.Append(ref rotation);
+                signature.Append(ref scale);
+            }
+#if ENABLE_MODULAR_AVATAR
+            foreach (var merge in avatarRoot.GetComponentsInChildren<nadena.dev.modular_avatar.core.ModularAvatarMergeArmature>(true))
+            {
+                var target = merge.mergeTargetObject;
+                signature.Append(merge.transform.GetInstanceID());
+                signature.Append(target != null ? target.transform.GetInstanceID() : 0);
+                signature.Append(merge.prefix ?? "");
+                signature.Append("|");
+                signature.Append(merge.suffix ?? "");
+            }
+#endif
+            return signature;
         }
 
         /// <summary>

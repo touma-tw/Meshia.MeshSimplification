@@ -83,7 +83,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                                 var target = new MeshSimplificationTarget() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = entry.TargetTriangleCount };
                                 Mesh simplifiedMesh = new();
 
-                                var preserveBorderEdgesBoneIndices = AvatarMeshSimplifierTouma.GetPreserveBorderEdgesBoneIndices(context.AvatarRootObject, meshiaCascadingMeshSimplifier, entry);
+                                var preserveBorderEdgesBoneIndices = ProtectedBones.Get(context.AvatarRootObject, meshiaCascadingMeshSimplifier, entry, null);
 
                                 parameters.Add((mesh, target, entry.Options, preserveBorderEdgesBoneIndices, simplifiedMesh));
                                 VertexConstraints? constraints = null;

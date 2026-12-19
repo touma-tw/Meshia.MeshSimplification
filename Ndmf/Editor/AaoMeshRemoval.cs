@@ -52,8 +52,32 @@ namespace Touma.MeshSimplification.Ndmf.Editor
 #endif
         }
 
-        public static Mesh? CreateRemainingMesh(Renderer renderer, Mesh mesh)
+        public static Mesh? CreateRemainingMesh(Renderer renderer, Mesh mesh) => CreateRemainingMeshWithSignature(renderer, mesh, out _);
+
+        /// <param name="signature">Identifies which triangles are kept (default when nothing is removed).</param>
+        public static Mesh? CreateRemainingMeshWithSignature(Renderer renderer, Mesh mesh, out Hash128 signature)
         {
+            if (FindRemainingIndices(renderer, mesh, out signature) is not { } kept) return null;
+            var remaining = UnityEngine.Object.Instantiate(mesh);
+            remaining.name = mesh.name;
+            for (var subMesh = 0; subMesh < kept.Length; subMesh++)
+            {
+                // GetIndices returned absolute vertex indices (base vertex applied), so no base vertex here.
+                remaining.SetIndices(kept[subMesh], MeshTopology.Triangles, subMesh, false, 0);
+            }
+            return remaining;
+        }
+
+        /// <summary>The signature <see cref="CreateRemainingMeshWithSignature"/> would return now.</summary>
+        public static Hash128 GetSignature(Renderer renderer, Mesh mesh)
+        {
+            FindRemainingIndices(renderer, mesh, out var signature);
+            return signature;
+        }
+
+        static List<int>[]? FindRemainingIndices(Renderer renderer, Mesh mesh, out Hash128 signature)
+        {
+            signature = default;
 #if ENABLE_AAO_MESH_REMOVAL
             if (renderer is not SkinnedMeshRenderer skinned || skinned.sharedMesh == null || !mesh.isReadable) return null;
             if (skinned.sharedMesh.vertexCount != mesh.vertexCount || skinned.sharedMesh.subMeshCount != mesh.subMeshCount) return null;
@@ -85,15 +109,12 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 kept[subMesh] = list;
             }
             if (removed == 0) return null;
-
-            var remaining = UnityEngine.Object.Instantiate(mesh);
-            remaining.name = mesh.name;
-            for (var subMesh = 0; subMesh < kept.Length; subMesh++)
+            foreach (var list in kept)
             {
-                // GetIndices returned absolute vertex indices (base vertex applied), so no base vertex here.
-                remaining.SetIndices(kept[subMesh], MeshTopology.Triangles, subMesh, false, 0);
+                signature.Append(list.Count);
+                signature.Append(list);
             }
-            return remaining;
+            return kept;
 #else
             return null;
 #endif

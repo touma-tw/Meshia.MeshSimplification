@@ -6,7 +6,7 @@ msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveBorderEdges.label"
 msgstr "メッシュの端の辺を保持"
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveBorderEdges.tooltip"
-msgstr "裾・袖口・切り欠きなどの開いた縁を固定し、縮みや穴あきを防ぎます。\nテクスチャの継ぎ目は縁ではなく、常に繋がったまま保持されます。手と指はこの設定に関係なくボーン別のリストで保護されます。"
+msgstr "裾・袖口・切り欠きなどの開いた縁を固定し、縮みや穴あきを防ぎます。\nテクスチャの継ぎ目は縁ではなく、常に繋がったまま保持されます。手と指（素体と手袋）はこの設定に関係なくボーン別のリストで保護されます。指輪などのアクセサリーは、この設定がオンのときだけ保持されます。"
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveSurfaceCurvature.label"
 msgstr "なだらかな曲面を保持"

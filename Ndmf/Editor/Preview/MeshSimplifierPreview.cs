@@ -1,6 +1,5 @@
 #nullable enable
 
-using System.Collections;
 using System.Collections.Immutable;
 using System.Linq;
 using nadena.dev.ndmf.preview;
@@ -19,12 +18,15 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
             .Select(renderer => RenderGroup.For(renderer))
             .ToImmutableList();
         }
-        protected override (MeshSimplificationTarget, MeshSimplifierOptions, BitArray?, VertexConstraints?) QueryTarget(ComputeContext context, RenderGroup group, Renderer original, Renderer proxy)
+
+        public override SimplificationInputs? QueryInputs(ComputeContext context, RenderGroup group, Renderer original)
         {
-            var ndmfMeshSimplifier = original.GetComponent<MeshSimplifier>();
-            var target = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.target, (x, y) => x == y);
-            var options = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.options, (x, y) => x == y);
-            return (target, options, null, null);
+            if (original == null || !original.TryGetComponent<MeshSimplifier>(out var ndmfMeshSimplifier)) return null;
+            return new SimplificationInputs
+            {
+                Target = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.target, (x, y) => x == y),
+                Options = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.options, (x, y) => x == y),
+            };
         }
     }
 }

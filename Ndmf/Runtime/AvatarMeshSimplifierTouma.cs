@@ -140,10 +140,24 @@ namespace Touma.MeshSimplification.Ndmf
             }
         }
         public static BitArray? GetPreserveBorderEdgesBoneIndices(GameObject avatarRoot, AvatarMeshSimplifierTouma avatarMeshSimplifier, AvatarMeshSimplifierToumaRendererEntry entry)
+            => GetPreserveBorderEdgesBoneIndices(avatarRoot, avatarMeshSimplifier, entry, null);
+
+        /// <param name="mergedInto">
+        /// Returns the avatar bone an outfit bone will be merged into at upload (or the bone itself). Null when the armatures
+        /// are already merged, as in the build.
+        /// </param>
+        internal static BitArray? GetPreserveBorderEdgesBoneIndices(GameObject avatarRoot, AvatarMeshSimplifierTouma avatarMeshSimplifier, AvatarMeshSimplifierToumaRendererEntry entry, Func<Transform, Transform>? mergedInto)
         {
             if (avatarRoot.TryGetComponent(out Animator avatarAnimator) && entry.GetTargetRenderer(avatarMeshSimplifier) is SkinnedMeshRenderer skinnedMeshRenderer)
             {
                 var bones = skinnedMeshRenderer.bones;
+                if (mergedInto != null)
+                {
+                    for (int i = 0; i < bones.Length; i++)
+                    {
+                        if (bones[i] != null) bones[i] = mergedInto(bones[i]);
+                    }
+                }
                 var preserveBorderEdgeBoneIndices = new BitArray(bones.Length);
 
                 for (ulong boneMask = entry.PreserveBorderEdgesBones; boneMask != 0ul; boneMask &= boneMask - 1)

@@ -1,8 +1,6 @@
 #nullable enable
 #if ENABLE_MODULAR_AVATAR
 
-using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -24,45 +22,62 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
                     var componentEnabled = context.Observe(component.gameObject, g => g.activeInHierarchy);
                     if (!componentEnabled) continue;
 
-                    var targetCount = context.Observe(component, c => c.Entries.Count());
-                    for (int i = 0; i < targetCount; i++)
+                    // Identified by renderer, not by position in the list: removing or reordering entries keeps the others.
+                    foreach (var renderer in context.Observe(component, GetEnabledRenderers, (a, b) => a.SequenceEqual(b)))
                     {
-                        var index = i;
-                        var targetEnabled = context.Observe(component, c => c.Entries[index].IsValid(c) && c.Entries[index].Enabled);
-                        if (!targetEnabled) continue;
-
-                        var renderer = component.Entries[index].GetTargetRenderer(component)!;
-                        groups.Add(RenderGroup.For(renderer).WithData((component, index), (a, b) => a.Equals(b)));
+                        groups.Add(RenderGroup.For(renderer).WithData(component, (a, b) => a == b));
                     }
                 }
             }
             return groups.ToImmutableList();
         }
-        
-        protected override (MeshSimplificationTarget, MeshSimplifierOptions, BitArray?, VertexConstraints?) QueryTarget(ComputeContext context, RenderGroup group, Renderer original, Renderer proxy)
+
+        static List<Renderer> GetEnabledRenderers(AvatarMeshSimplifierTouma component)
+            => component.Entries.Where(entry => entry.Enabled && entry.IsValid(component)).Select(entry => entry.GetTargetRenderer(component)!).ToList();
+
+        /// <param name="index">Where the entry was last time; updated when it moved.</param>
+        static AvatarMeshSimplifierToumaRendererEntry? FindEntry(AvatarMeshSimplifierTouma component, Renderer renderer, ref int index)
         {
-            var data = group.GetData<(AvatarMeshSimplifierTouma, int)>();
-            var component = data.Item1;
-            var index = data.Item2;
-
-            var cascadingTarget = context.Observe(component, c => c.Entries[index] with { }, (a, b) => a.Equals(b));
-            var target = new MeshSimplificationTarget() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = cascadingTarget.TargetTriangleCount };
-
-            var avatarRoot = context.GetAvatarRoot(original.gameObject);
-            var preserveBorderEdgeBoneIndices = AvatarMeshSimplifierTouma.GetPreserveBorderEdgesBoneIndices(avatarRoot, component, cascadingTarget);
-            var avoidLayerClipping = context.Observe(component, c => c.AvoidLayerClipping);
-            var constraints = avoidLayerClipping && avatarRoot != null
-                ? LayerProximityWeights.ComputeConstraints(original, LayerProximityWeights.CollectLayers(avatarRoot))
-                : null;
-            if (avatarRoot != null)
+            var entries = component.Entries;
+            if (index < 0 || index >= entries.Count || entries[index].GetTargetRenderer(component) != renderer)
             {
-                PoseSampler.Sample(avatarRoot, new[] { original }).TryGetValue(original, out var poses);
-                constraints = PoseSampler.WithPoses(constraints, poses);
+                index = entries.FindIndex(entry => entry.GetTargetRenderer(component) == renderer);
             }
-            return (target, cascadingTarget.Options, preserveBorderEdgeBoneIndices, constraints);
+            return index >= 0 ? entries[index] : null;
         }
 
-        
+        /// <summary>Whether two states of an entry simplify the same way (others, such as Fixed, only matter to the inspector).</summary>
+        static bool IsSameSimplification(AvatarMeshSimplifierToumaRendererEntry? a, AvatarMeshSimplifierToumaRendererEntry? b)
+            => a == null || b == null
+                ? a is null && b is null
+                : a.TargetTriangleCount == b.TargetTriangleCount && a.Options == b.Options && a.PreserveBorderEdgesBones == b.PreserveBorderEdgesBones;
+
+        public override SimplificationInputs? QueryInputs(ComputeContext context, RenderGroup group, Renderer original)
+        {
+            var component = group.GetData<AvatarMeshSimplifierTouma>();
+            if (original == null || component == null) return null;
+
+            var index = -1;
+            // A copy, so later edits of the entry are seen as a difference.
+            var entry = context.Observe(component, c => FindEntry(c, original, ref index) is { } found ? found with { } : null, IsSameSimplification);
+            if (entry == null) return null;
+
+            var avatarRoot = context.GetAvatarRoot(original.gameObject);
+            if (avatarRoot == null) return null;
+            var avoidLayerClipping = context.Observe(component, c => c.AvoidLayerClipping);
+            var mergedBones = MergedBones.FindCached(avatarRoot);
+            foreach (var source in mergedBones.Sources)
+            {
+                context.Observe(source);
+            }
+            return new SimplificationInputs
+            {
+                Target = new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = entry.TargetTriangleCount },
+                Options = entry.Options,
+                PreserveBorderEdgesBoneIndices = ProtectedBones.Get(avatarRoot, component, entry, mergedBones.Resolve),
+                Constraints = ConstraintCache.Get(avatarRoot, original, avoidLayerClipping, () => GetEnabledRenderers(component).Where(r => r.gameObject.activeInHierarchy)),
+            };
+        }
     }
 }
 

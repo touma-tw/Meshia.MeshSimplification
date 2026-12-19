@@ -6,7 +6,7 @@ msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveBorderEdges.label"
 msgstr "Preserve Border Edges"
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveBorderEdges.tooltip"
-msgstr "Locks open edges such as hems, cuffs and cut-outs so they do not shrink or get holes.\nTexture seams are not borders: they are always kept welded. Hands and fingers are protected by the per-bone list regardless of this option."
+msgstr "Locks open edges such as hems, cuffs and cut-outs so they do not shrink or get holes.\nTexture seams are not borders: they are always kept welded. Hands and fingers (body and gloves) are protected by the per-bone list regardless of this option; accessories on them, such as rings, are only kept when it is on."
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveSurfaceCurvature.label"
 msgstr "Preserve Surface Curvature"
