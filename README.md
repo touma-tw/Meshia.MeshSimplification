@@ -21,10 +21,11 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 - **Double precision error metric.** Avatar meshes sit ~1 m from their origin, where the original single-precision quadric error was mostly rounding noise. This alone removed the lip spikes and eye artifacts seen on faces.
 - **Welded seams.** Vertices split by UV seams or hard normals are kept together, so seams never crack open (no more holes on bodies at low triangle counts).
 - **Real borders only.** Border protection applies to true openings (hems, cuffs, cut-outs), using boundary planes that keep their shape while still allowing simplification along them.
-- **Bent poses count.** The error is also measured with elbows, knees, wrists and fingers bent, so joints keep the rings they need to bend. Hands and fingers (the per-bone list) are not reduced at all by default.
+- **Bent poses count.** The error is also measured with elbows, knees, wrists and fingers bent, so joints keep the rings they need to bend. Hands and fingers (the per-bone list) are not reduced at all by default, on the body as well as on gloves; rings, bracelets and other accessories that merely sit on them are reduced to their target.
+- **Fast preview.** Moving a slider, switching an option or changing a material only recomputes what it affects, so the NDMF preview follows while you edit.
 - **Layer-aware clipping avoidance** (cascading component). Where a mesh lies within a few millimeters of another layer (skin under a tight top), simplification is limited to a fraction of the gap, so skin and inner clothes do not poke through. A mesh's own back faces count too (thin ribbons, double-sided panels); for meshes that are double-sided everywhere (hair cards) this part is relaxed when the target could not be reached otherwise.
 - **Blend shapes kept on** (body-fit shapes such as slim legs) are taken into account, so merges are judged on the shape that is actually displayed.
-- **Triangle counts that match the upload** (cascading component). Geometry Avatar Optimizer removes later (Remove Mesh In Box / By BlendShape / By Mask) is removed before simplifying; inactive objects that an animation, a toggle or VRCFury turns on are listed and counted; objects under VRCFury *Delete During Upload* or tagged EditorOnly are left out.
+- **Triangle counts that match the upload** (cascading component). Geometry Avatar Optimizer removes later (Remove Mesh In Box / By BlendShape / By Mask) is removed before simplifying; inactive objects that an animation, a toggle or VRCFury turns on are listed and counted; objects under VRCFury *Delete During Upload* or tagged EditorOnly are left out. Outfits that Modular Avatar (Merge Armature) or VRCFury (Armature Link) merges at upload are treated in the preview as if already merged.
 - **Correct blend shape normals** after merging (they used to be normalized like unit vectors).
 
 #### Options
@@ -32,7 +33,7 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 | Option | Default | Use |
 | --- | --- | --- |
 | **Preserve Texture Mapping** | On | Keeps textures, prints and logos from stretching (UV in the error metric). Recommended for everything. |
-| **Preserve Border Edges** | Off | Locks open edges such as hems, cuffs and cut-outs. Hands and fingers are protected by the per-bone list regardless. |
+| **Preserve Border Edges** | Off | Locks open edges such as hems, cuffs and cut-outs. Hands and fingers are protected by the per-bone list regardless; accessories such as rings are only kept when this is on. |
 | **Preserve Small Parts** | Off | Keeps small separate parts round: metal eyelets, rings, buttons, rivets. Turn it on for garments with small hardware; it wastes triangles on meshes whose small parts do not matter (teeth inside a face). |
 | **Preserve Shading** | Off | Keeps the reflections of glossy or metallic parts (gold straps, trims) by also preserving their normals; without it even a light reduction can make their highlights wobble. It costs shape accuracy, so leave it off for faces, bodies and hair, and for parts that carry small metal hardware (a leather corset with eyelets: the rings turned octagonal). Helps at mild reductions (about 70–90% kept), not at aggressive ones. |
 | **Avoid Clipping Between Layers** (cascading component) | On | See above. Very tight garments may keep a few more triangles than requested. |
@@ -118,10 +119,11 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **雙精度誤差計算**:avatar 的 mesh 通常離原點約 1 公尺,原版的單精度誤差在那裡幾乎只剩捨入噪音。光是這點就消除了臉部嘴唇的尖刺與眼睛的破綻。
 - **接縫焊接**:因 UV 接縫或硬邊而分裂的頂點會一起移動,接縫不再裂開(低面數時身體不再出現破洞)。
 - **只保護真正的邊界**:邊界保護只作用在真正的開口(下襬、袖口、挖空處),並使用邊界平面約束,保持形狀的同時仍可沿邊界減面。
-- **考慮彎曲姿勢**:誤差也會在手肘、膝蓋、手腕、手指彎曲的姿勢下計算,關節需要的環狀結構會被保留。手與手指(依骨骼保護清單)預設完全不減面。
+- **考慮彎曲姿勢**:誤差也會在手肘、膝蓋、手腕、手指彎曲的姿勢下計算,關節需要的環狀結構會被保留。手與手指(依骨骼保護清單)預設完全不減面,素體和手套都適用;戒指、手環等只是戴在手上的飾品則照你設的目標減面。
+- **快速的 preview**:拖動滑桿、切換選項或更換材質時只重算受影響的部分,編輯時 NDMF preview 能即時跟上。
 - **避免層間穿模**(Cascading 元件):物件與其他層相距幾公釐內的區域,減面造成的偏移會被限制在間隙的一部分內,皮膚或內層衣物不會穿出。同一網格的背面也算(薄緞帶、雙面布料);整片都是雙面的網格(例如髮片)若因此達不到目標,這部分限制會放寬。
 - **考慮常駐的 blendshape**(例如調整腿型的體型 blendshape):以實際顯示的形狀判斷要合併哪些頂點。
-- **面數與上傳結果一致**(Cascading 元件):Avatar Optimizer 之後會刪除的部分(Remove Mesh In Box / By BlendShape / By Mask)會先移除再減面;會被動畫、開關或 VRCFury 打開的停用物件會列入並計算;位於 VRCFury *Delete During Upload* 底下或標為 EditorOnly 的物件則排除。
+- **面數與上傳結果一致**(Cascading 元件):Avatar Optimizer 之後會刪除的部分(Remove Mesh In Box / By BlendShape / By Mask)會先移除再減面;會被動畫、開關或 VRCFury 打開的停用物件會列入並計算;位於 VRCFury *Delete During Upload* 底下或標為 EditorOnly 的物件則排除。上傳時會由 Modular Avatar(Merge Armature)或 VRCFury(Armature Link)合併骨架的服裝,preview 也會視為已合併來計算。
 - **修正合併後的 blendshape 法線**(原本被當成單位向量正規化)。
 
 #### 選項
@@ -129,7 +131,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | 選項 | 預設 | 用途 |
 | --- | --- | --- |
 | **Preserve Texture Mapping** | 開 | 避免貼圖、印花、logo 被拉扯(把 UV 納入誤差)。建議一律開啟。 |
-| **Preserve Border Edges** | 關 | 鎖住下襬、袖口、挖空處等開放邊緣。手與手指由「依骨骼保護清單」保護,與此選項無關。 |
+| **Preserve Border Edges** | 關 | 鎖住下襬、袖口、挖空處等開放邊緣。手與手指由「依骨骼保護清單」保護,與此選項無關;戒指等飾品只有在開啟此選項時才會保留。 |
 | **Preserve Small Parts** | 關 | 讓金屬雞眼扣、環、鈕扣、鉚釘等小零件保持圓滑。有小金屬配件的衣服再開;小零件不重要的 mesh(例如臉裡的牙齒)會浪費面數。 |
 | **Preserve Shading** | 關 | 一併保留法線,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光;不開時即使只減一點,反光也可能變得歪扭。會犧牲形狀精度,臉、身體、頭髮,以及帶有小金屬配件的部位(例如有雞眼扣的皮革馬甲,開了反而讓金屬環變八角形)請保持關閉。適合輕度減面(保留約 70–90%),大幅減面時幫助不大。 |
 | **Avoid Clipping Between Layers**(Cascading 元件) | 開 | 見上方說明。非常貼身的衣物可能會比目標多留一些面數。 |
@@ -193,10 +195,11 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **倍精度の誤差計算**:アバターのメッシュは原点から約1 mの位置にあり、元の単精度の誤差計算ではほぼ丸め誤差だけになっていました。これだけで顔の唇のトゲや目の破綻が解消されました。
 - **継ぎ目の溶接**:UVの継ぎ目やハードエッジで分割された頂点を一緒に動かすため、継ぎ目が割れなくなりました(低ポリでも体に穴が開きません)。
 - **本当の縁だけを保護**:縁の保護は裾・袖口・切り欠きなどの本当の開口部にのみ適用され、形を保ったまま縁に沿った簡略化もできる境界平面を使います。
-- **曲げたポーズも考慮**:肘・膝・手首・指を曲げたポーズでも誤差を計算するため、関節に必要なリング状の構造が残ります。手と指(ボーン別リスト)は既定でまったく削減しません。
+- **曲げたポーズも考慮**:肘・膝・手首・指を曲げたポーズでも誤差を計算するため、関節に必要なリング状の構造が残ります。手と指(ボーン別リスト)は、素体でも手袋でも既定でまったく削減しません。指輪やブレスレットなど、手に着けているだけのアクセサリーは目標どおりに削減します。
+- **高速なプレビュー**:スライダー・オプション・マテリアルの変更時は影響する部分だけを再計算するため、編集中も NDMF プレビューがすぐに追従します。
 - **レイヤー間の貫通防止**(Cascadingコンポーネント):他のレイヤーから数ミリ以内の部分では、簡略化による変位を隙間の一部に制限し、肌やインナーが突き抜けないようにします。同じメッシュの裏面も対象です(薄いリボン、両面の布)。全体が両面のメッシュ(髪の毛束など)で目標に届かない場合は、この部分の制限を緩めます。
 - **常時オンのブレンドシェイプを考慮**(脚を細くする体型調整など):実際に表示される形状でマージを判断します。
-- **アップロード結果と一致する三角形数**(Cascadingコンポーネント):Avatar Optimizer が後で削除する部分(Remove Mesh In Box / By BlendShape / By Mask)は簡略化の前に取り除きます。アニメーション・トグル・VRCFury で有効化される非アクティブなオブジェクトはリストに含めて数え、VRCFury の *Delete During Upload* 配下や EditorOnly のオブジェクトは除外します。
+- **アップロード結果と一致する三角形数**(Cascadingコンポーネント):Avatar Optimizer が後で削除する部分(Remove Mesh In Box / By BlendShape / By Mask)は簡略化の前に取り除きます。アニメーション・トグル・VRCFury で有効化される非アクティブなオブジェクトはリストに含めて数え、VRCFury の *Delete During Upload* 配下や EditorOnly のオブジェクトは除外します。アップロード時に Modular Avatar(Merge Armature)や VRCFury(Armature Link)で統合される衣装は、プレビューでも統合済みとして計算します。
 - **マージ後のブレンドシェイプ法線を修正**(以前は単位ベクトルのように正規化されていました)。
 
 #### オプション
@@ -204,7 +207,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | オプション | 既定値 | 用途 |
 | --- | --- | --- |
 | **Preserve Texture Mapping** | オン | テクスチャ・プリント・ロゴの歪みを防ぎます(UVを誤差に含める)。常にオンを推奨。 |
-| **Preserve Border Edges** | オフ | 裾・袖口・切り欠きなどの開いた縁を固定します。手と指はこの設定に関係なくボーン別リストで保護されます。 |
+| **Preserve Border Edges** | オフ | 裾・袖口・切り欠きなどの開いた縁を固定します。手と指はこの設定に関係なくボーン別リストで保護されます。指輪などのアクセサリーは、この設定がオンのときだけ保持されます。 |
 | **Preserve Small Parts** | オフ | 金属のハトメ・リング・ボタン・リベットなど小さなパーツの丸みを保ちます。小さな金具のある衣装で有効にしてください。小さなパーツが重要でないメッシュ(顔の中の歯など)では三角形を無駄にします。 |
 | **Preserve Shading** | オフ | 法線も保持して、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。オフだと少し減らしただけでもハイライトが歪むことがあります。形状の精度を犠牲にするため、顔・体・髪、そして小さな金具の付いたパーツ(ハトメ付きのレザーコルセットではリングが八角形になりました)ではオフのままに。軽い削減(70〜90% 程度残す)で効果があり、大幅な削減では効きません。 |
 | **Avoid Clipping Between Layers**(Cascadingコンポーネント) | オン | 上記参照。非常にタイトな衣装では、目標より少し多く三角形が残ることがあります。 |
@@ -276,6 +279,33 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 ```
 
 `options` は `MeshSimplifierOptions.Default` で、見た目を保持する既定構成になります。
+
+---
+
+## Changelog
+
+### 4.2.4
+
+**English**
+
+- The NDMF preview is much faster: turning it on for a test avatar with 34 meshes went from 39.5 s of frozen editor to 0.4 s, a slider step from about 1 s to under 0.1 s (Ryzen 7 9800X3D). Simplified meshes are unchanged by this.
+- The predicted triangle count matches the upload again for outfits merged by Modular Avatar or VRCFury (the preview reduced rings and gloves that the upload kept).
+- Rings, bracelets and other accessories on the hands are now reduced to their target at upload. Turn on *Preserve Border Edges* for a mesh to keep them. Bodies and gloves keep their hands and fingers as before.
+- Removing or reordering entries no longer recomputes the others or logs errors.
+
+**繁體中文**
+
+- NDMF preview 大幅加速:在有 34 個 mesh 的測試角色上,開啟 preview 時編輯器卡住的時間從 39.5 秒降到 0.4 秒,拖動滑桿每一步從約 1 秒降到 0.1 秒以下(Ryzen 7 9800X3D)。減面結果不因此改變。
+- 修正由 Modular Avatar 或 VRCFury 合併骨架的服裝,預估面數與上傳結果不一致的問題(上傳時保留的戒指和手套,在 preview 中被減面)。
+- 戒指、手環等手部飾品,上傳時也會照目標減面。想保留的 mesh 請開啟 *Preserve Border Edges*。素體與手套的手和手指維持原本的保護。
+- 移除或重新排列項目時,不再重算其他項目,也不再出現錯誤訊息。
+
+**日本語**
+
+- NDMF プレビューを大幅に高速化:34 メッシュのテスト用アバターで、プレビューを有効にしたときにエディターが固まる時間が 39.5 秒から 0.4 秒に、スライダー操作 1 回あたりが約 1 秒から 0.1 秒未満になりました(Ryzen 7 9800X3D)。この変更による削減結果の違いはありません。
+- Modular Avatar や VRCFury でアーマチュアを統合する衣装で、予測した三角形数がアップロード結果と一致しない問題を修正しました(アップロード時に保持される指輪や手袋が、プレビューでは削減されていました)。
+- 指輪・ブレスレットなど手に着けるアクセサリーは、アップロード時も目標どおりに削減されます。保持したいメッシュでは *Preserve Border Edges* をオンにしてください。素体と手袋の手・指はこれまでどおり保護されます。
+- 項目の削除や並べ替えで、他の項目が再計算されたりエラーが出たりしなくなりました。
 
 ---
 
