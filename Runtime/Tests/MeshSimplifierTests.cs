@@ -229,6 +229,72 @@ namespace Touma.MeshSimplification.Tests
             Assert.LessOrEqual(simplifiedMesh.vertexCount, mesh.vertexCount);
             Object.Destroy(simplifiedMesh);
         }
+
+        /// <summary>
+        /// A part hidden by collapsing it into one point, opened by a blend shape: thousands of vertices share a position
+        /// without being one seam. It used to take minutes to hours.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        [Timeout(30000)]
+        public void ShouldSimplifyPartCollapsedIntoOnePoint(bool hasBlendShape)
+        {
+            const int StripCount = 156;
+            const int SegmentCount = 8;
+            var opened = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            for (int strip = 0; strip < StripCount; strip++)
+            {
+                // Two halves joined by a UV seam.
+                for (int half = 0; half < 2; half++)
+                {
+                    var first = opened.Count;
+                    for (int i = 0; i <= SegmentCount; i++)
+                    {
+                        for (int side = 0; side < 2; side++)
+                        {
+                            opened.Add(new Vector3(strip * 0.02f + (half + side) * 0.004f, i * -0.012f, 0.01f * Mathf.Sin(i * 0.4f)));
+                            uvs.Add(new Vector2(half * 0.5f + side * 0.45f, i / (float)SegmentCount));
+                        }
+                    }
+                    for (int i = 0; i < SegmentCount; i++)
+                    {
+                        var quad = first + i * 2;
+                        triangles.AddRange(new[] { quad, quad + 1, quad + 2, quad + 1, quad + 3, quad + 2 });
+                    }
+                }
+            }
+            var point = new Vector3(0f, 1.5f, 0f);
+            var mesh = new Mesh();
+            mesh.SetVertices(opened.ConvertAll(_ => point));
+            mesh.SetNormals(opened.ConvertAll(_ => Vector3.back));
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            if (hasBlendShape)
+            {
+                mesh.AddBlendShapeFrame("Open", 100f, opened.ConvertAll(p => p - point).ToArray(), null, null);
+            }
+            var triangleCount = triangles.Count / 3;
+            MeshSimplificationTarget target = new()
+            {
+                Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount,
+                Value = triangleCount / 2,
+            };
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, target, MeshSimplifierOptions.Default, simplifiedMesh);
+
+            var simplifiedTriangleCount = simplifiedMesh.triangles.Length / 3;
+            Assert.Greater(simplifiedTriangleCount, 0);
+            Assert.LessOrEqual(simplifiedTriangleCount, triangleCount / 2);
+            Assert.AreEqual(hasBlendShape ? 1 : 0, simplifiedMesh.blendShapeCount);
+            foreach (var vertex in simplifiedMesh.vertices)
+            {
+                Assert.Less(Vector3.Distance(point, vertex), 1e-4f);
+            }
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(simplifiedMesh);
+        }
     }
 
 }

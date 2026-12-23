@@ -56,6 +56,11 @@ namespace Touma.MeshSimplification
         /// Optional caller supplied posed positions, pose-major (<c>pose * vertexCount + vertex</c>); owned by the caller, copied at load.
         /// </summary>
         internal NativeArray<float3> ExternalPosePositions;
+        /// <summary>
+        /// Optional blend shapes of the mesh, to find the seams of parts collapsed into one point (see <see cref="CollectSeamPartnersJob"/>);
+        /// owned by the caller, only read while loading.
+        /// </summary>
+        internal NativeList<BlendShapeData> ExternalBlendShapes;
         NativeList<float3> VertexPosePositions;
         NativeList<ErrorQuadric> VertexPoseQuadrics;
         /// <summary>Per vertex small part id (-1 = large part); empty unless <see cref="MeshSimplifierOptions.PreserveSmallParts"/>.</summary>
@@ -119,6 +124,7 @@ namespace Touma.MeshSimplification
             meshSimplifier.ExternalVertexMaxDeviation = nativeMaxDeviation;
             var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
             meshSimplifier.ExternalPosePositions = nativePosePositions;
+            meshSimplifier.ExternalBlendShapes = blendShapes;
 
             NativeBitArray nativePreserveBorderEdgesBoneIndices = new(preserveBorderEdgesBoneIndices?.Length ?? 0, allocator, NativeArrayOptions.UninitializedMemory);
             if (preserveBorderEdgesBoneIndices is not null)
@@ -199,6 +205,7 @@ namespace Touma.MeshSimplification
                     meshSimplifier.ExternalVertexMaxDeviation = nativeMaxDeviation;
                     var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
                     meshSimplifier.ExternalPosePositions = nativePosePositions;
+                    meshSimplifier.ExternalBlendShapes = blendShapes;
                     NativeBitArray nativePreserveBorderEdgesBoneIndices = new(preserveBorderEdgesBoneIndices?.Length ?? 0, allocator, NativeArrayOptions.UninitializedMemory);
                     if (preserveBorderEdgesBoneIndices is not null)
                     {
@@ -287,6 +294,7 @@ namespace Touma.MeshSimplification
             meshSimplifier.ExternalVertexMaxDeviation = nativeMaxDeviation;
             var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
             meshSimplifier.ExternalPosePositions = nativePosePositions;
+            meshSimplifier.ExternalBlendShapes = blendShapes;
 
             NativeBitArray nativePreserveBorderEdgesBoneIndices = new(preserveBorderEdgesBoneIndices?.Length ?? 0, allocator, NativeArrayOptions.UninitializedMemory);
             if(preserveBorderEdgesBoneIndices is not null)
@@ -485,6 +493,7 @@ namespace Touma.MeshSimplification
             VertexMaxDeviation = new(allocator);
             VertexPlaneCounts = new(allocator);
             ExternalPosePositions = default;
+            ExternalBlendShapes = default;
             VertexPosePositions = new(allocator);
             VertexPoseQuadrics = new(allocator);
             VertexPartIds = new(allocator);
@@ -607,13 +616,19 @@ namespace Touma.MeshSimplification
 
             var constructMergePairs = ScheduleConstructMergePairs(out var mergePairs, edges, SmartLinks, JobHandle.CombineDependencies(constructEdges, collectSmartLinks), Allocator);
 
+            var blendShapes = ExternalBlendShapes.IsCreated ? ExternalBlendShapes : new NativeList<BlendShapeData>(0, Allocator);
             var collectSeamPartners = new CollectSeamPartnersJob
             {
                 VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
                 VertexIsDiscardedBits = VertexIsDiscardedBits,
                 VertexSeamPartners = VertexSeamPartners,
                 Enabled = BorderConstraint.DevWeldSeams,
+                BlendShapes = blendShapes,
             }.Schedule(JobHandle.CombineDependencies(constructVertexPositionBuffer, constructVertexIsDiscardedBits));
+            if (!ExternalBlendShapes.IsCreated)
+            {
+                blendShapes.Dispose(collectSeamPartners);
+            }
 
             NativeHashSet<int2> borderEdges = new(0, Allocator);
             var collectBorderEdges = new CollectBorderEdgesJob
