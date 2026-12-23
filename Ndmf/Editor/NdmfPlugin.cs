@@ -30,6 +30,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             InPhase(BuildPhase.Resolving)
                 .Run("Resolve References", context =>
                 {
+                    context.GetState<HumanoidRig.Original>().Rig = HumanoidRig.Read(context.AvatarRootObject);
                     var meshiaCascadingMeshSimplifiers = context.AvatarRootObject.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true);
                     foreach (var cascadingMeshSimplifier in meshiaCascadingMeshSimplifiers)
                     {
@@ -54,6 +55,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     {
                         List<Renderer>? layers = null;
                         Dictionary<Renderer, Vector3[][]>? poseSamples = null;
+#if ENABLE_MODULAR_AVATAR
+                        var originalRig = context.GetState<HumanoidRig.Original>().Rig;
+#endif
                         // Geometry Avatar Optimizer will remove later is removed first, so it does not use up the target.
                         var remainingMeshes = new List<Mesh>();
                         Mesh WithoutAaoRemovals(Renderer renderer, Mesh mesh)
@@ -84,7 +88,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                                 var target = new MeshSimplificationTarget() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = entry.TargetTriangleCount };
                                 Mesh simplifiedMesh = new();
 
-                                var preserveBorderEdgesBoneIndices = ProtectedBones.Get(context.AvatarRootObject, meshiaCascadingMeshSimplifier, entry, null);
+                                var preserveBorderEdgesBoneIndices = ProtectedBones.Get(context.AvatarRootObject, meshiaCascadingMeshSimplifier, entry, null, originalRig);
 
                                 parameters.Add((mesh, target, entry.Options, preserveBorderEdgesBoneIndices, simplifiedMesh));
                                 VertexConstraints? constraints = null;
@@ -94,7 +98,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                                     constraints = LayerProximityWeights.ComputeConstraints(entry.GetTargetRenderer(meshiaCascadingMeshSimplifier)!, layers);
                                 }
                                 poseSamples ??= PoseSampler.Sample(context.AvatarRootObject, meshiaCascadingMeshSimplifiers
-                                    .SelectMany(c => c.Entries.Where(e => e.IsValid(c) && e.Enabled).Select(e => e.GetTargetRenderer(c)!)));
+                                    .SelectMany(c => c.Entries.Where(e => e.IsValid(c) && e.Enabled).Select(e => e.GetTargetRenderer(c)!)), originalRig);
                                 poseSamples.TryGetValue(entry.GetTargetRenderer(meshiaCascadingMeshSimplifier)!, out var poses);
                                 constraints = PoseSampler.WithPoses(constraints, poses);
                                 if (entry.Options.PreserveHairStrands)

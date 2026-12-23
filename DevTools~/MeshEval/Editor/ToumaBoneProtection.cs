@@ -25,7 +25,7 @@ namespace ToumaMeshEval
         {
             var merged = Call("MergedBones", "FindCached", root)!;
             var resolve = merged.GetType().GetMethod("Resolve", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            return (BitArray?)Call("ProtectedBones", "Get", root, component, entry, System.Delegate.CreateDelegate(typeof(System.Func<Transform, Transform>), merged, resolve));
+            return (BitArray?)Call("ProtectedBones", "Get", root, component, entry, System.Delegate.CreateDelegate(typeof(System.Func<Transform, Transform>), merged, resolve), null);
         }
 
         static ToumaBoneProtection() => ToumaMeshEvalServer.Commands["bonecheck"] = (request, result, _) =>

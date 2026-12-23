@@ -79,9 +79,12 @@ namespace ToumaMeshEval
                     foreach (var entry in component.Entries)
                     {
                         var target = entry.RendererObjectReference.Get(component);
-                        if (target != null) Predicted[target.name] = Set((BitArray?)get.Invoke(null, new object[] { clone, component, entry, resolve }));
+                        if (target != null) Predicted[target.name] = Set((BitArray?)get.Invoke(null, new object?[] { clone, component, entry, resolve, null }));
                     }
                 }
+                PosesBefore.Clear();
+                foreach (var (r, p) in Touma.MeshSimplification.Ndmf.Editor.PoseSampler.Sample(clone, clone.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => ToumaPreviewCapture.Names.Contains(r.name))))
+                    PosesBefore[r.name] = p;
                 var callbacks = AccessTools.TypeByName("VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks");
                 var ok = callbacks.GetMethod("OnPreprocessAvatar", BindingFlags.Static | BindingFlags.Public).Invoke(null, new object[] { clone });
                 result.notes.Add($"preprocess ok={ok}");
@@ -105,6 +108,7 @@ namespace ToumaMeshEval
 
         static GameObject? clone;
         static readonly Dictionary<string, int> Predicted = new();
+        static readonly Dictionary<string, Vector3[][]> PosesBefore = new();
 
         static int Set(BitArray? bits) => bits == null ? 0 : bits.Cast<bool>().Count(b => b);
 
@@ -141,6 +145,30 @@ namespace ToumaMeshEval
         static void Before(IReadOnlyList<(Mesh Mesh, MeshSimplificationTarget Target, MeshSimplifierOptions Options, BitArray? Bones, Mesh Destination)> __0, IReadOnlyList<VertexConstraints?> __1)
         {
             ToumaPreviewCapture.Capture(clone!, __0, __1);
+            // Why protected bones could be missing in the build: what the Animator says about the hand, next to the bones of the meshes.
+            var animator = clone!.GetComponent<Animator>();
+            string PathOf(Transform? t) => t == null ? "null" : UnityEditor.AnimationUtility.CalculateTransformPath(t, clone.transform);
+            Seen.Add($"animator|{animator != null}|avatar={(animator != null && animator.avatar != null ? animator.avatar.name + " human=" + animator.avatar.isHuman + " valid=" + animator.avatar.isValid : "null")}|isHuman={animator != null && animator.isHuman}|hips={PathOf(animator?.GetBoneTransform(HumanBodyBones.Hips))}|hand={PathOf(animator?.GetBoneTransform(HumanBodyBones.LeftHand))}|index={PathOf(animator?.GetBoneTransform(HumanBodyBones.LeftIndexProximal))}|active={clone.activeInHierarchy}|enabled={animator?.enabled}");
+            foreach (var skinned in clone.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => r.name.StartsWith("BodySecondary") || r.name.ToLowerInvariant().StartsWith("glove")))
+                Seen.Add($"hand bones|{skinned.name}|" + string.Join(";", skinned.bones.Where(b => b != null && (b.name.Contains("Hand") || b.name.Contains("Index"))).Select(PathOf)));
+            foreach (var (r, now) in Touma.MeshSimplification.Ndmf.Editor.PoseSampler.Sample(clone, clone.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => PosesBefore.ContainsKey(r.name))))
+            {
+                var d = PosesBefore[r.name][0].Select((v, k) => (v - now[0][k]).magnitude * 1000f).ToArray();
+                Seen.Add($"poses with the Animator's rig|{r.name}|0|mean {d.Average():F2}|max {d.Max():F2}");
+            }
+            // Largest and mean distance between the poses sampled in the build and before it (mm if the mesh is in meters).
+            for (int i = 0; i < __0.Count; i++)
+                foreach (var (name, before) in PosesBefore)
+                    if (__0[i].Mesh.name.Contains(name) && __1[i]?.PosePositions is { } now)
+                        for (int pose = 0; pose < Math.Min(before.Length, now.Length); pose++)
+                            if (before[pose].Length == now[pose].Length)
+                            {
+                                var d = before[pose].Select((v, k) => (v - now[pose][k]).magnitude * 1000f).ToArray();
+                                Seen.Add($"poses|{name}|{pose}|mean {d.Average():F2}|max {d.Max():F2}");
+                            }
+            foreach (var component in clone.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true))
+                foreach (var entry in component.Entries)
+                    if (entry.RendererObjectReference.Get(component) is { } o && o.name.StartsWith("BodySecondary")) Seen.Add($"entry|{o.name}|bones=0x{entry.PreserveBorderEdgesBones:X}|pbe={entry.Options.PreserveBorderEdges}");
             var entries = clone!.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true).SelectMany(c => c.Entries.Select(e => e.RendererObjectReference.Get(c))).ToHashSet();
             foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
             {

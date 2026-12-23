@@ -161,13 +161,17 @@ namespace Touma.MeshSimplification.Ndmf
             }
         }
         public static BitArray? GetPreserveBorderEdgesBoneIndices(GameObject avatarRoot, AvatarMeshSimplifierTouma avatarMeshSimplifier, AvatarMeshSimplifierToumaRendererEntry entry)
-            => GetPreserveBorderEdgesBoneIndices(avatarRoot, avatarMeshSimplifier, entry, null);
+            => GetPreserveBorderEdgesBoneIndices(avatarRoot, avatarMeshSimplifier, entry, null, null);
 
         /// <param name="mergedInto">
         /// Returns the avatar bone an outfit bone will be merged into at upload (or the bone itself). Null when the armatures
         /// are already merged, as in the build.
         /// </param>
-        internal static BitArray? GetPreserveBorderEdgesBoneIndices(GameObject avatarRoot, AvatarMeshSimplifierTouma avatarMeshSimplifier, AvatarMeshSimplifierToumaRendererEntry entry, Func<Transform, Transform>? mergedInto)
+        /// <param name="originalBone">
+        /// Returns a humanoid bone as it was before other build plugins changed the avatar's rig; counts in addition to the
+        /// Animator's. May be null.
+        /// </param>
+        internal static BitArray? GetPreserveBorderEdgesBoneIndices(GameObject avatarRoot, AvatarMeshSimplifierTouma avatarMeshSimplifier, AvatarMeshSimplifierToumaRendererEntry entry, Func<Transform, Transform>? mergedInto, Func<HumanBodyBones, Transform?>? originalBone)
         {
             if (avatarRoot.TryGetComponent(out Animator avatarAnimator) && entry.GetTargetRenderer(avatarMeshSimplifier) is SkinnedMeshRenderer skinnedMeshRenderer)
             {
@@ -184,17 +188,16 @@ namespace Touma.MeshSimplification.Ndmf
                 for (ulong boneMask = entry.PreserveBorderEdgesBones; boneMask != 0ul; boneMask &= boneMask - 1)
                 {
                     var bone = (HumanBodyBones)math.tzcnt(boneMask);
-                    var boneTransform = avatarAnimator.GetBoneTransform(bone);
-                    if (boneTransform != null)
-                    {
-                        var boneIndex = Array.IndexOf(bones, boneTransform);
-                        if (boneIndex != -1)
-                        {
-                            preserveBorderEdgeBoneIndices.Set(boneIndex, true);
-                        }
-                    }
+                    Preserve(avatarAnimator.GetBoneTransform(bone));
+                    Preserve(originalBone?.Invoke(bone));
                 }
                 return preserveBorderEdgeBoneIndices;
+
+                void Preserve(Transform? boneTransform)
+                {
+                    var boneIndex = boneTransform != null ? Array.IndexOf(bones, boneTransform) : -1;
+                    if (boneIndex != -1) preserveBorderEdgeBoneIndices.Set(boneIndex, true);
+                }
             }
             else
             {

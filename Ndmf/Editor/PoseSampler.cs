@@ -58,14 +58,31 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         /// Renderers that cannot be sampled are left out.
         /// </summary>
         public static Dictionary<Renderer, Vector3[][]> Sample(GameObject avatarRoot, IEnumerable<Renderer> renderers)
+            => Sample(avatarRoot, renderers, null);
+
+        /// <param name="original">The rig before other build plugins changed it, when known.</param>
+        internal static Dictionary<Renderer, Vector3[][]> Sample(GameObject avatarRoot, IEnumerable<Renderer> renderers, HumanoidRig? original)
         {
             var targets = renderers.ToList();
             if (!CanSample(avatarRoot, targets))
             {
                 return new Dictionary<Renderer, Vector3[][]>();
             }
-            using var skeleton = new PosedSkeleton(avatarRoot);
+            using var skeleton = CreateSkeleton(avatarRoot, HumanoidRig.FindPosingAvatar(avatarRoot, targets, original));
             return skeleton.Sample(targets);
+        }
+
+        static PosedSkeleton CreateSkeleton(GameObject avatarRoot, Avatar? posingAvatar)
+        {
+            try
+            {
+                return new PosedSkeleton(avatarRoot, posingAvatar);
+            }
+            catch (Exception) when (posingAvatar != null && posingAvatar != avatarRoot.GetComponent<Animator>().avatar)
+            {
+                // The original rig no longer fits the hierarchy (bones renamed or moved).
+                return new PosedSkeleton(avatarRoot);
+            }
         }
 
         /// <summary>The <see cref="VertexConstraints.SwingingVertices"/> that belong to sampled poses.</summary>
@@ -96,11 +113,12 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             /// <summary>False once something else destroyed the hidden objects.</summary>
             public bool IsAlive => mirrorRoots.All(root => root != null);
 
-            public PosedSkeleton(GameObject avatarRoot)
+            /// <param name="posingAvatar">See <see cref="HumanoidRig.FindPosingAvatar"/>; the Animator's when null.</param>
+            public PosedSkeleton(GameObject avatarRoot, Avatar? posingAvatar = null)
             {
                 try
                 {
-                    var avatar = avatarRoot.GetComponent<Animator>().avatar;
+                    var avatar = posingAvatar != null ? posingAvatar : avatarRoot.GetComponent<Animator>().avatar;
                     AddMirror(avatarRoot);
                     foreach (var pose in Poses)
                     {

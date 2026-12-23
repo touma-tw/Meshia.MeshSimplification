@@ -26,9 +26,10 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         const int BendingHandBones = 3;
 
         /// <param name="mergedInto">See <see cref="MergedBones"/>; null in the build, where outfits are already merged.</param>
-        public static BitArray? Get(GameObject avatarRoot, AvatarMeshSimplifierTouma component, AvatarMeshSimplifierToumaRendererEntry entry, Func<Transform, Transform>? mergedInto)
+        /// <param name="original">The rig before other build plugins changed it; null in the preview, where nothing has.</param>
+        public static BitArray? Get(GameObject avatarRoot, AvatarMeshSimplifierTouma component, AvatarMeshSimplifierToumaRendererEntry entry, Func<Transform, Transform>? mergedInto, HumanoidRig? original = null)
         {
-            var indices = AvatarMeshSimplifierTouma.GetPreserveBorderEdgesBoneIndices(avatarRoot, component, entry, mergedInto);
+            var indices = AvatarMeshSimplifierTouma.GetPreserveBorderEdgesBoneIndices(avatarRoot, component, entry, mergedInto, original == null ? null : original.GetBone);
             if (indices == null || entry.Options.PreserveBorderEdges || entry.GetTargetRenderer(component) is not SkinnedMeshRenderer renderer
                 || renderer.sharedMesh == null || !avatarRoot.TryGetComponent<Animator>(out var animator) || !animator.isHuman)
             {
@@ -38,7 +39,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             var handBones = new Dictionary<Transform, int>();
             for (var bone = HumanBodyBones.LeftHand; bone < HumanBodyBones.LastBone; bone++)
             {
-                if (IsHand(bone) && animator.GetBoneTransform(bone) is { } transform && transform != null) handBones[transform] = (int)bone;
+                if (!IsHand(bone)) continue;
+                if (animator.GetBoneTransform(bone) is { } transform && transform != null) handBones[transform] = (int)bone;
+                if (original?.GetBone(bone) is { } before) handBones[before] = (int)bone;
             }
             var bones = renderer.bones;
             // For each bone of the mesh, the hand bone it is (or will be merged into), or -1.
