@@ -50,91 +50,105 @@ namespace Touma.MeshSimplification.Editor
             }
         }
 
-        /// <summary>
-        /// Relaxes the constraints of a simplified mesh that cannot meet its target under them: first the deviation
-        /// limits where a layer on top is checked anyway, then that check, then the protected bones, then the other limits. Same steps as <see cref="SimplifyAsync(Mesh, MeshSimplificationTarget, MeshSimplifierOptions, BitArray?, VertexConstraints?, Mesh, CancellationToken)"/>.
-        /// </summary>
         static void Finish(Mesh mesh, MeshSimplificationTarget target, MeshSimplifierOptions options, BitArray? bones, VertexConstraints? constraints, Mesh destination)
         {
-            var requested = constraints;
-            bool Fails() => MissedTarget(destination, target) || LostParts(mesh, destination);
-            void Run(MeshSimplificationTarget to, BitArray? kept, VertexConstraints? limits, Mesh output)
-                => MeshSimplifier.Simplify(mesh, to, options.ForEditorTools(), kept, output, useMeshUtility: true, limits);
-
-            if (constraints?.CoveredGap != null && Fails())
+            foreach (var attempt in FurtherAttempts(mesh, target, bones, constraints, destination))
             {
-                Run(target, bones, constraints = WithoutLimitsUnderCover(constraints), destination);
-                if (Fails()) Run(target, bones, constraints = WithoutCover(requested), destination);
-            }
-            if (ProtectsBones(mesh, target, bones))
-            {
-                var missed = MissedTarget(destination, target);
-                if (!missed)
-                {
-                    var probe = new Mesh();
-                    try
-                    {
-                        Run(WithReserve(target), bones, WithoutCover(requested), probe);
-                        missed = MissedTarget(probe, WithReserve(target));
-                    }
-                    finally
-                    {
-                        Object.DestroyImmediate(probe);
-                    }
-                }
-                if (missed)
-                {
-                    bones = null;
-                    Run(target, null, constraints, destination);
-                }
-            }
-            if (constraints?.FallbackMaxDeviation != null && Fails())
-            {
-                Run(target, bones, WithFallback(constraints), destination);
+                MeshSimplifier.Simplify(mesh, attempt.Target, options.ForEditorTools(), attempt.Bones, attempt.Output, useMeshUtility: true, attempt.Constraints);
             }
         }
 
         public static async Task SimplifyAsync(Mesh mesh, MeshSimplificationTarget target, MeshSimplifierOptions options, BitArray? preserveBorderEdgesBoneIndices, VertexConstraints? constraints, Mesh destination, CancellationToken cancellationToken = default)
         {
-            var bones = preserveBorderEdgesBoneIndices;
-            var requested = constraints;
-            bool Fails() => MissedTarget(destination, target) || LostParts(mesh, destination);
-            Task Run(MeshSimplificationTarget to, BitArray? kept, VertexConstraints? limits, Mesh output)
-                => MeshSimplifier.SimplifyAsync(mesh, to, options.ForEditorTools(), kept, limits, output, useMeshUtility: true, cancellationToken: cancellationToken);
-
-            await Run(target, bones, constraints, destination);
-            if (constraints?.CoveredGap != null && Fails())
+            await MeshSimplifier.SimplifyAsync(mesh, target, options.ForEditorTools(), preserveBorderEdgesBoneIndices, constraints, destination, useMeshUtility: true, cancellationToken: cancellationToken);
+            foreach (var attempt in FurtherAttempts(mesh, target, preserveBorderEdgesBoneIndices, constraints, destination))
             {
-                await Run(target, bones, constraints = WithoutLimitsUnderCover(constraints), destination);
-                if (Fails()) await Run(target, bones, constraints = WithoutCover(requested), destination);
+                await MeshSimplifier.SimplifyAsync(mesh, attempt.Target, options.ForEditorTools(), attempt.Bones, attempt.Constraints, attempt.Output, useMeshUtility: true, cancellationToken: cancellationToken);
             }
+        }
+
+        /// <summary>
+        /// The runs that follow when a mesh, simplified into <paramref name="destination"/> under everything requested, cannot meet
+        /// its target that way. Each one is executed before the next is asked for. Protected bones come first, as they decide how
+        /// much the rest has to give: where they cannot stay untouched they are only preferred, and all limits count again. Then the
+        /// deviation limits where a layer on top is checked anyway are lifted, then that check, then the other limits.
+        /// </summary>
+        static IEnumerable<(MeshSimplificationTarget Target, BitArray? Bones, VertexConstraints? Constraints, Mesh Output)> FurtherAttempts(Mesh mesh, MeshSimplificationTarget target, BitArray? bones, VertexConstraints? constraints, Mesh destination)
+        {
+            bool Fails() => MissedTarget(destination, target) || LostParts(mesh, destination);
+
             if (ProtectsBones(mesh, target, bones))
             {
-                var missed = MissedTarget(destination, target);
-                if (!missed)
+                var reserve = WithReserve(target);
+                var probe = new Mesh();
+                try
                 {
-                    var probe = new Mesh();
-                    try
+                    yield return (reserve, bones, WithoutCover(constraints), probe);
+                    if (MissedTarget(probe, reserve))
                     {
-                        await Run(WithReserve(target), bones, WithoutCover(requested), probe);
-                        missed = MissedTarget(probe, WithReserve(target));
-                    }
-                    finally
-                    {
-                        Object.DestroyImmediate(probe);
+                        constraints = PreferBones(mesh, bones!, constraints);
+                        bones = null;
+                        if (constraints.MaxDeviation != null)
+                        {
+                            // Limits that leave no reserve either would take from the fingers what the protection took from the rest.
+                            yield return (reserve, null, constraints, probe);
+                            if (MissedTarget(probe, reserve)) constraints = WithoutLimits(constraints);
+                        }
+                        yield return (target, null, constraints, destination);
                     }
                 }
-                if (missed)
+                finally
                 {
-                    bones = null;
-                    await Run(target, null, constraints, destination);
+                    Object.DestroyImmediate(probe);
                 }
+            }
+            if (constraints?.CoveredGap != null && Fails())
+            {
+                var requested = constraints;
+                yield return (target, bones, constraints = WithoutLimitsUnderCover(requested), destination);
+                if (Fails()) yield return (target, bones, constraints = WithoutCover(requested), destination);
             }
             if (constraints?.FallbackMaxDeviation != null && Fails())
             {
-                await Run(target, bones, WithFallback(constraints), destination);
+                yield return (target, bones, WithFallback(constraints), destination);
             }
         }
+
+        /// <summary>
+        /// Error weight of vertices on protected bones that cannot stay untouched. Fingers are small, so by distance alone they lose
+        /// their knuckles long before a sleeve shows anything. More than this only moves the damage to the rest of the mesh.
+        /// </summary>
+        internal static float PreferredBoneWeight = 6f;
+
+        /// <summary>Constraints that make the vertices mainly driven by some bones cost more, on top of their own weight.</summary>
+        static VertexConstraints PreferBones(Mesh mesh, BitArray bones, VertexConstraints? constraints)
+        {
+            var boneWeights = mesh.boneWeights;
+            bool IsPreferred(int vertex) => vertex < boneWeights.Length && boneWeights[vertex].boneIndex0 < bones.Length && bones[boneWeights[vertex].boneIndex0];
+            float[]? Scale(float[]? values, float factor) => values?.Select((value, i) => value < float.MaxValue && IsPreferred(i) ? value * factor : value).ToArray();
+            // Limits are compared with the weighted error, so they have to grow along or the weight would tighten them.
+            var limitFactor = Mathf.Sqrt(PreferredBoneWeight);
+            return new()
+            {
+                Weights = Scale(constraints?.Weights ?? Enumerable.Repeat(1f, mesh.vertexCount).ToArray(), PreferredBoneWeight),
+                MaxDeviation = Scale(constraints?.MaxDeviation, limitFactor),
+                FallbackMaxDeviation = Scale(constraints?.FallbackMaxDeviation, limitFactor),
+                CoveredGap = constraints?.CoveredGap,
+                PosePositions = constraints?.PosePositions,
+                SwingingVertices = constraints?.SwingingVertices,
+                BlendShapeWeights = constraints?.BlendShapeWeights,
+            };
+        }
+
+        /// <summary>Leaves only the check of the gap to a layer on top.</summary>
+        static VertexConstraints WithoutLimits(VertexConstraints constraints) => new()
+        {
+            Weights = constraints.Weights,
+            CoveredGap = constraints.CoveredGap,
+            PosePositions = constraints.PosePositions,
+            SwingingVertices = constraints.SwingingVertices,
+            BlendShapeWeights = constraints.BlendShapeWeights,
+        };
 
         /// <summary>
         /// Protected bones are given up when the rest of the mesh cannot reach a target this much lower. Right above the lowest count

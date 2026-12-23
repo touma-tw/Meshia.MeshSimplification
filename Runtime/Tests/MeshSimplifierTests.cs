@@ -515,6 +515,61 @@ namespace Touma.MeshSimplification.Tests
             Assert.Greater(low.SmallestSleeveRadius, Radius * 0.75f, "sleeve radius");
             Object.DestroyImmediate(mesh);
         }
+
+        /// <summary>
+        /// Two equal tubes, one on a protected bone, with a target too low to keep it untouched: it still keeps more detail than the
+        /// other one, also under deviation limits. Knuckles vanished when giving up the protection left the fingers without any priority.
+        /// </summary>
+        [Test]
+        public void ShouldPreferProtectedBonesBelowTheirCount([Values] bool limited)
+        {
+            const int Sides = 16, Rings = 40;
+            var vertices = new List<Vector3>();
+            var weights = new List<BoneWeight>();
+            var triangles = new List<int>();
+            for (int tube = 0; tube < 2; tube++)
+            {
+                for (int ring = 0; ring < Rings; ring++)
+                {
+                    for (int side = 0; side < Sides; side++)
+                    {
+                        var angle = side * 2f * Mathf.PI / Sides;
+                        var radius = 0.01f * (1f + 0.15f * Mathf.Sin(ring * 0.7f));
+                        vertices.Add(new Vector3(Mathf.Cos(angle) * radius + tube * 0.1f, Mathf.Sin(angle) * radius, ring * 0.002f));
+                        weights.Add(new BoneWeight { boneIndex0 = tube, weight0 = 1f });
+                        if (ring == Rings - 1) continue;
+                        int a = vertices.Count - 1, b = a - side + (side + 1) % Sides;
+                        triangles.AddRange(new[] { a, b, a + Sides, b, b + Sides, a + Sides });
+                    }
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.boneWeights = weights.ToArray();
+            mesh.bindposes = new[] { Matrix4x4.identity, Matrix4x4.identity };
+            var constraints = limited ? new VertexConstraints { MaxDeviation = Enumerable.Repeat(0.0005f, vertices.Count).ToArray() } : null;
+            // This assembly does not reference the editor one.
+            var simplify = System.Type.GetType("Touma.MeshSimplification.Editor.EditorMeshSimplifier, Touma.MeshSimplification.Editor").GetMethod("Simplify", new[]
+            {
+                typeof(Mesh), typeof(MeshSimplificationTarget), typeof(MeshSimplifierOptions), typeof(System.Collections.BitArray), typeof(VertexConstraints), typeof(Mesh),
+            });
+            var target = triangles.Count / 3 * 4 / 10;
+            Mesh simplifiedMesh = new();
+            simplify.Invoke(null, new object[]
+            {
+                mesh, new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = target }, MeshSimplifierOptions.Default,
+                new System.Collections.BitArray(new[] { true, false }), constraints, simplifiedMesh,
+            });
+            var kept = simplifiedMesh.boneWeights.Count(w => w.boneIndex0 == 0);
+            var other = simplifiedMesh.boneWeights.Count(w => w.boneIndex0 == 1);
+            Assert.AreEqual(target, simplifiedMesh.triangles.Length / 3, target * 0.01f + 2f, "triangles");
+            Assert.Greater(kept, other * 1.25f, $"{kept} vertices on the protected bone, {other} on the other one");
+            Assert.Greater(other, 0, "vertices on the other bone");
+            Object.DestroyImmediate(simplifiedMesh);
+            Object.DestroyImmediate(mesh);
+        }
 #endif
 
         /// <summary>
