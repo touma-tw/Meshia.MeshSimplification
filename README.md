@@ -284,6 +284,23 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ## Changelog
 
+### 4.2.5
+
+**English**
+
+- Fixed the preview and the build hanging on meshes that hide a part by collapsing it into one point (for example hair opened by a blend shape). In a synthetic test, 1,440 vertices in one point took 14.9 s and now take 1 ms. Results for other meshes are unchanged.
+- Note: while its blend shape is at 0, such a part looks free to remove, so it is reduced before the rest of its mesh. To keep it, set the target to the mesh's full triangle count or put the part on its own renderer.
+
+**繁體中文**
+
+- 修正 mesh 中有部位被收合到同一點(例如用 blend shape 展開的頭髮)時,preview 與建置會卡住的問題。在模擬測試中,1,440 個頂點收在同一點原本要 14.9 秒,現在是 1 毫秒。其他 mesh 的減面結果不變。
+- 注意:blend shape 為 0 時,這類部位看起來刪掉也沒有損失,所以會比同一個 mesh 的其他部分先被減面。想保留的話,請把目標設為該 mesh 的總面數,或把該部位獨立成另一個 renderer。
+
+**日本語**
+
+- 一部のパーツを 1 点に縮めて隠しているメッシュ(ブレンドシェイプで展開する髪など)で、プレビューとビルドが固まる問題を修正しました。模擬データのテストでは、1 点に集まった 1,440 頂点の処理が 14.9 秒から 1 ミリ秒になりました。その他のメッシュの削減結果は変わりません。
+- 注意:ブレンドシェイプが 0 の間、このようなパーツは削除しても影響がないと判断されるため、同じメッシュの他の部分より先に削減されます。保持したい場合は、目標をそのメッシュの全三角形数に設定するか、パーツを別のレンダラーに分けてください。
+
 ### 4.2.4
 
 **English**
