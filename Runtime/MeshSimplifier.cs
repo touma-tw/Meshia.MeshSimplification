@@ -1387,7 +1387,7 @@ namespace Touma.MeshSimplification
                 Triangles = Triangles.AsDeferredJobArray(),
                 VertexContainingTriangles = VertexContainingTriangles,
                 BorderEdges = edges,
-                BorderWeight = Options.PreserveShading ? NormalError.BorderWeight : BorderConstraint.DevWeight,
+                BorderWeight = BorderConstraint.DevWeight,
                 TriangleErrorQuadrics = triangleErrorQuadrics.AsDeferredJobArray(),
                 VertexErrorQuadrics = VertexErrorQuadrics.AsDeferredJobArray(),
             }.Schedule(VertexErrorQuadrics, JobsUtility.CacheLineSize,
@@ -1455,7 +1455,7 @@ namespace Touma.MeshSimplification
                 Triangles = Triangles.AsDeferredJobArray(),
                 VertexContainingTriangles = VertexContainingTriangles,
                 BorderEdges = edges,
-                BorderWeight = Options.PreserveShading ? NormalError.BorderWeight : BorderConstraint.DevWeight,
+                BorderWeight = BorderConstraint.DevWeight,
                 TriangleAttributeErrorQuadrics = triangleAttributeErrorQuadrics.AsDeferredJobArray(),
                 VertexAttributeErrorQuadrics = VertexAttributeErrorQuadrics.AsDeferredJobArray(),
             }.Schedule(

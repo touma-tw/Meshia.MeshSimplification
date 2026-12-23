@@ -442,6 +442,55 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// A closed bead whose UV seam ends at vertices that are not split has no border: Preserve Border Edges must not change anything.
+        /// </summary>
+        [Test]
+        public void ShouldNotTreatSeamEndsAsBorders()
+        {
+            const int Sides = 8, Rings = 5;
+            var vertices = new List<Vector3> { Vector3.up * 0.01f, Vector3.down * 0.01f };
+            var uvs = new List<Vector2> { new Vector2(0.5f, 1f), new Vector2(0.5f, 0f) };
+            var triangles = new List<int>();
+            for (int ring = 0; ring < Rings; ring++)
+            {
+                for (int side = 0; side <= Sides; side++)
+                {
+                    float theta = (ring + 1) * Mathf.PI / (Rings + 1), phi = side % Sides * 2f * Mathf.PI / Sides;
+                    vertices.Add(new Vector3(Mathf.Sin(theta) * Mathf.Cos(phi), Mathf.Cos(theta), Mathf.Sin(theta) * Mathf.Sin(phi)) * 0.01f);
+                    uvs.Add(new Vector2(side / (float)Sides, 1f - (ring + 1f) / (Rings + 1f)));
+                }
+            }
+            for (int side = 0; side < Sides; side++)
+            {
+                int last = 2 + (Rings - 1) * (Sides + 1) + side;
+                triangles.AddRange(new[] { 0, 2 + side + 1, 2 + side, 1, last, last + 1 });
+                for (int ring = 0; ring < Rings - 1; ring++)
+                {
+                    int a = 2 + ring * (Sides + 1) + side, b = a + Sides + 1;
+                    triangles.AddRange(new[] { a, a + 1, b, a + 1, b + 1, b });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+
+            Vector3[] Simplify(bool preserveBorderEdges)
+            {
+                var options = MeshSimplifierOptions.Default;
+                options.PreserveBorderEdges = preserveBorderEdges;
+                Mesh simplifiedMesh = new();
+                MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = triangles.Count / 3 / 2 }, options, simplifiedMesh);
+                var positions = simplifiedMesh.vertices;
+                Object.DestroyImmediate(simplifiedMesh);
+                return positions;
+            }
+            CollectionAssert.AreEqual(Simplify(false), Simplify(true));
+            Object.DestroyImmediate(mesh);
+        }
+
+        /// <summary>
         /// A thin star shaped charm between shiny rings: the notches of the star must not be filled to keep the normals of the rings.
         /// </summary>
         [Test]

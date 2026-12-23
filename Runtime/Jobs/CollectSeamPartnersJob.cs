@@ -28,12 +28,6 @@ namespace Touma.MeshSimplification
         /// </summary>
         public const float Weight = 0.5f;
 
-        /// <summary>
-        /// Used instead of <see cref="BorderConstraint.Weight"/> while shading is preserved. The normals say nothing about the outline of a
-        /// flat part, so with the usual weight thin charms lose their shape for the reflections of the parts around them.
-        /// </summary>
-        internal static double BorderWeight = 40.0;
-
         // Development knob (set by the eval server via reflection).
         internal static float DevWeight = Weight;
     }
@@ -210,7 +204,8 @@ namespace Touma.MeshSimplification
 
         readonly bool IsSeamEdge(int2 edge)
         {
-            if (!VertexSeamPartners.ContainsKey(edge.x) || !VertexSeamPartners.ContainsKey(edge.y))
+            // One end may be unsplit: that is where a seam ends.
+            if (!VertexSeamPartners.ContainsKey(edge.x) && !VertexSeamPartners.ContainsKey(edge.y))
             {
                 return false;
             }
