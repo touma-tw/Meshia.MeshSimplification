@@ -65,6 +65,18 @@ Left: original mesh. Middle and right: reduced to the same triangle count.
 
 ![Preserve Hair Strands](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-hair-strands.webp)
 
+**PhysBone parts (4.3.0)** — A tail bends with its PhysBones instead of turning into flat sheets.
+
+![PhysBone parts (4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/physbone-parts.webp)
+
+**Tight layers (4.3.0)** — Skin does not poke through tight stockings.
+
+![Tight layers (4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/tight-layers.webp)
+
+**Fine jewelry (4.3.0)** — Small chain links do not go missing.
+
+![Fine jewelry (4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/fine-jewelry.webp)
+
 #### Tuning guide
 
 - **Faces:** most creators leave the face unreduced. If you do reduce it, about half the triangles with the defaults keeps expressions intact.
@@ -190,6 +202,18 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ![Preserve Hair Strands](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-hair-strands.webp)
 
+**PhysBone 部位(4.3.0)** — 尾巴會跟著 PhysBone 彎曲,不再變成一片片平面。
+
+![PhysBone 部位(4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/physbone-parts.webp)
+
+**緊貼衣物(4.3.0)** — 皮膚不會從緊貼的絲襪穿出來。
+
+![緊貼衣物(4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/tight-layers.webp)
+
+**細緻飾品(4.3.0)** — 細小的鏈環不會消失。
+
+![細緻飾品(4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/fine-jewelry.webp)
+
 #### 調參指南
 
 - **臉**:多數人臉部不減面。若要減,用預設值保留約一半面數,表情仍能維持。
@@ -292,6 +316,18 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 **Preserve Hair Strands** — カーブした細い毛束の長さと形を保ちます。
 
 ![Preserve Hair Strands](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-hair-strands.webp)
+
+**PhysBone で揺れるパーツ(4.3.0)** — 尻尾が PhysBone に沿って曲がり、平らな板状になりません。
+
+![PhysBone で揺れるパーツ(4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/physbone-parts.webp)
+
+**密着した衣装(4.3.0)** — 密着したストッキングから肌が突き抜けません。
+
+![密着した衣装(4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/tight-layers.webp)
+
+**細かいアクセサリー(4.3.0)** — チェーンの小さな輪が消えません。
+
+![細かいアクセサリー(4.3.0)](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/fine-jewelry.webp)
 
 #### チューニングガイド
 
