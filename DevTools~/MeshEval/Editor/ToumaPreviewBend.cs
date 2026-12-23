@@ -60,10 +60,23 @@ namespace ToumaMeshEval
                 {
                     var options = entry.Options;
                     if (hair) options.PreserveHairStrands = true;
+                    if (parts.Length > 3)
+                    {
+                        object boxed = options;
+                        foreach (var setting in parts[3].Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries)) // name=value
+                        {
+                            var field = typeof(MeshSimplifierOptions).GetField(setting.Split('=')[0]);
+                            field.SetValue(boxed, System.Convert.ChangeType(setting.Split('=')[1], field.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                        options = (MeshSimplifierOptions)boxed;
+                    }
                     var constraints = component.AvoidLayerClipping ? LayerProximityWeights.ComputeConstraints(renderer!, layers) : null;
                     poses.TryGetValue(renderer!, out var posed);
                     constraints = PoseSampler.WithPoses(constraints, posed);
                     if (options.PreserveHairStrands) constraints = (VertexConstraints?)Call("HairConstraints", "Apply", options, constraints, renderer, layers);
+                    if (constraints != null && parts.Length > 4 && parts[4].Contains("nolimit")) constraints.MaxDeviation = constraints.FallbackMaxDeviation = null;
+                    if (constraints != null && parts.Length > 4 && parts[4].Contains("nopose")) constraints.PosePositions = null;
+                    if (constraints?.MaxDeviation is { } limits) result.notes.Add($"limits {renderer!.name}: {limits.Count(l => l < float.MaxValue)} of {limits.Length} limited, median {limits.OrderBy(l => l).ElementAt(limits.Length / 2)}");
                     var output = new Mesh();
                     Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(renderer!.sharedMesh, new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = (int)(entry.TargetTriangleCount * scale) }, options, null, constraints, output);
                     meshes.Add((map[renderer.transform].GetComponent<SkinnedMeshRenderer>(), renderer.sharedMesh, output));

@@ -114,6 +114,8 @@ namespace Touma.MeshSimplification
             VertexNormalQuadrics = VertexNormalQuadrics,
             NormalErrorWeight = NormalErrorWeight,
             MoveSeams = MoveSeams,
+            SeamCornerMode = SeamCornerMode,
+            VertexSwings = VertexSwings,
         };
 
         /// <summary>See <see cref="NormalError"/>.</summary>
@@ -122,6 +124,10 @@ namespace Touma.MeshSimplification
         public NativeArray<NormalQuadric> VertexNormalQuadrics;
         /// <summary>See <see cref="HairStrands.MoveSeams"/>.</summary>
         public bool MoveSeams;
+        /// <summary>See <see cref="SeamCorners.Mode"/>.</summary>
+        public int SeamCornerMode;
+        /// <summary>See <see cref="VertexConstraints.SwingingVertices"/>; empty when unused.</summary>
+        public NativeArray<bool> VertexSwings;
 
         /// <summary>
         /// Per vertex: whether the strand it belongs to must stay whole (<see cref="MeshSimplifierOptions.PreserveHairStrands"/>).
@@ -542,6 +548,42 @@ namespace Touma.MeshSimplification
 
         readonly bool IsDiscardedVertex(int vertex) => DiscardedVertex.IsSet(vertex);
         
+        /// <summary>
+        /// A vertex whose triangles have all vanished leaves its shape error to a seam partner. When a facet of a gem is gone, only its
+        /// vertices know where it was: without this, every facet lost would make losing the next one cheaper.
+        /// </summary>
+        void HandOverShape(int vertex)
+        {
+            var heir = -1;
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(vertex))
+            {
+                if (!IsDiscardedVertex(partner) && VertexContainingTriangles.ContainsKey(partner) && (heir < 0 || partner < heir))
+                {
+                    heir = partner;
+                }
+            }
+            if (heir < 0)
+            {
+                return;
+            }
+            var shape = VertexErrorQuadrics[vertex];
+            VertexErrorQuadrics.ElementAt(heir) += shape;
+            if (Options.UseAttributeAwareError && VertexAttributeErrorQuadrics.Length != 0)
+            {
+                VertexAttributeErrorQuadrics.ElementAt(heir) += shape.ToAttributeQuadric();
+            }
+            if (VertexMaxDeviation.Length != 0)
+            {
+                VertexMaxDeviation[heir] = math.min(VertexMaxDeviation[heir], VertexMaxDeviation[vertex]);
+                VertexPlaneCounts[heir] += VertexPlaneCounts[vertex];
+            }
+            for (int offset = 0; offset < VertexPoseQuadrics.Length; offset += VertexPositionBuffer.Length)
+            {
+                VertexPoseQuadrics.ElementAt(offset + heir) += VertexPoseQuadrics[offset + vertex];
+            }
+            RefreshMerges(heir);
+        }
+
         void DiscardVertex(int vertex)
         {
             if (!IsDiscardedVertex(vertex))
@@ -628,6 +670,7 @@ namespace Touma.MeshSimplification
             var keepA = (merge.Flags & VertexMergeFlags.KeepA) != 0;
             var lerpFactor = keepA ? 0f : ComputeLerpFactor(merge.VertexAIndex, merge.VertexBIndex, merge.Position);
             using var partnerMerges = new UnsafeList<VertexMerge>(4, Allocator.Temp);
+            using var corners = new UnsafeList<int>(4, Allocator.Temp);
             foreach (var partner in VertexSeamPartners.GetValuesForKey(merge.VertexBIndex))
             {
                 if (partner == merge.VertexAIndex)
@@ -637,7 +680,13 @@ namespace Touma.MeshSimplification
                 var target = mergeFactory.FindAdjacentInGroup(partner, merge.VertexAIndex);
                 if (target < 0)
                 {
-                    return;
+                    if (!keepA || float.IsPositiveInfinity(mergeFactory.CarryCost(partner, merge.VertexAIndex))
+                        || WillMakeContainingTriangleFlipped(new VertexMerge { Position = VertexPositionBuffer[merge.VertexAIndex] }, partner, -1))
+                    {
+                        return;
+                    }
+                    corners.Add(partner);
+                    continue;
                 }
                 var partnerMerge = new VertexMerge
                 {
@@ -656,6 +705,15 @@ namespace Touma.MeshSimplification
                 }
                 partnerMerges.Add(partnerMerge);
             }
+            using var group = new UnsafeList<int>(8, Allocator.Temp);
+            if (corners.Length != 0)
+            {
+                group.Add(merge.VertexAIndex);
+                foreach (var partner in VertexSeamPartners.GetValuesForKey(merge.VertexAIndex))
+                {
+                    group.Add(partner);
+                }
+            }
             ApplySingleMerge(merge);
             foreach (var partnerMerge in partnerMerges)
             {
@@ -664,13 +722,67 @@ namespace Touma.MeshSimplification
                     ApplySingleMerge(partnerMerge);
                 }
             }
+            if (corners.Length != 0)
+            {
+                foreach (var corner in corners)
+                {
+                    CarryCorner(corner, merge.VertexAIndex, group);
+                }
+                foreach (var corner in corners)
+                {
+                    RefreshMerges(corner);
+                }
+                foreach (var member in group)
+                {
+                    RefreshMerges(member);
+                }
+            }
             if (!keepA)
             {
+                // One place in every pose too, whichever triangle carried the offset.
+                for (int offset = 0; VertexSwings.Length != 0 && offset < VertexPosePositions.Length; offset += VertexPositionBuffer.Length)
+                {
+                    foreach (var partnerMerge in partnerMerges)
+                    {
+                        VertexPosePositions[offset + partnerMerge.VertexAIndex] = VertexPosePositions[offset + merge.VertexAIndex];
+                    }
+                }
                 // The merges of each vertex were recomputed before its partners had moved.
                 RefreshMerges(merge.VertexAIndex);
                 foreach (var partnerMerge in partnerMerges)
                 {
                     RefreshMerges(partnerMerge.VertexAIndex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Moves a corner to <paramref name="stay"/>'s place, in every pose and blend shape, and into its seam group
+        /// (see <see cref="SeamCorners"/>).
+        /// </summary>
+        void CarryCorner(int corner, int stay, UnsafeList<int> group)
+        {
+            VertexPositionBuffer[corner] = VertexPositionBuffer[stay];
+            for (int offset = 0; offset < VertexPosePositions.Length; offset += VertexPositionBuffer.Length)
+            {
+                VertexPosePositions[offset + corner] = VertexPosePositions[offset + stay];
+            }
+            MergeBlendWeightAndIndices(corner, stay, 1f);
+            for (int shapeIndex = 0; shapeIndex < BlendShapes.Length; shapeIndex++)
+            {
+                var frames = BlendShapes[shapeIndex].Frames;
+                for (int frameIndex = 0; frameIndex < frames.Length; frameIndex++)
+                {
+                    var deltaVertices = frames[frameIndex].DeltaVertices;
+                    deltaVertices[corner] = deltaVertices[stay];
+                }
+            }
+            foreach (var member in group)
+            {
+                if (!IsDiscardedVertex(member))
+                {
+                    VertexSeamPartners.Add(corner, member);
+                    VertexSeamPartners.Add(member, corner);
                 }
             }
         }
@@ -723,6 +835,9 @@ namespace Touma.MeshSimplification
                 // Where the merged vertex sits between A and B (0 = at A), before A's position is overwritten.
                 var poseLerpFactor = (shouldPreserveVertexA | shouldPreserveVertexB) ? 0f : ComputeLerpFactor(vertexA, vertexB, merge.Position);
 
+                var poseOffset = VertexPosePositions.Length == 0 || (shouldPreserveVertexA | shouldPreserveVertexB) ? default
+                    : PoseOffset.Create(VertexPositionBuffer, Triangles, VertexContainingTriangles, vertexA, vertexB, poseLerpFactor, merge.Position, VertexSwings);
+
                 if (!(shouldPreserveVertexA | shouldPreserveVertexB))
                 {
                     MergeVertexAttributeData(vertexA, vertexB, merge.Position);
@@ -756,6 +871,10 @@ namespace Touma.MeshSimplification
                     VertexMaxDeviation[vertexA] = math.min(VertexMaxDeviation[vertexA], VertexMaxDeviation[vertexB]);
                     VertexPlaneCounts[vertexA] += VertexPlaneCounts[vertexB];
                 }
+                if (VertexSwings.Length != 0)
+                {
+                    VertexSwings[vertexA] |= VertexSwings[vertexB];
+                }
                 if (VertexStrandGuards.Length != 0)
                 {
                     VertexStrandGuards[vertexA] |= VertexStrandGuards[vertexB];
@@ -766,7 +885,7 @@ namespace Touma.MeshSimplification
                     for (int offset = 0; offset < VertexPoseQuadrics.Length; offset += vertexCount)
                     {
                         VertexPoseQuadrics.ElementAt(offset + vertexA) += VertexPoseQuadrics[offset + vertexB];
-                        VertexPosePositions[offset + vertexA] = math.lerp(VertexPosePositions[offset + vertexA], VertexPosePositions[offset + vertexB], poseLerpFactor);
+                        VertexPosePositions[offset + vertexA] = math.lerp(VertexPosePositions[offset + vertexA], VertexPosePositions[offset + vertexB], poseLerpFactor) + poseOffset.InPose(VertexPosePositions, offset);
                     }
                 }
                 if (Options.UseAttributeAwareError && VertexAttributeErrorQuadrics.Length != 0)
@@ -911,6 +1030,10 @@ namespace Touma.MeshSimplification
                         {
 
                             VertexMergeOpponentVertices.Remove(opponentVertex, nonReferencedVertex);
+                        }
+                        if (SeamCornerMode != 0 && nonReferencedVertex != vertexB)
+                        {
+                            HandOverShape(nonReferencedVertex);
                         }
                         DiscardVertex(nonReferencedVertex);
                     }

@@ -370,14 +370,23 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 **English**
 
 - Fixed tails, necklaces and other parts moved by PhysBones turning into flat sheets once they swing. A part that is straight at rest lost the vertices it needs to bend; simplification now also measures these parts while bent (VRChat PhysBones and Dynamic Bone). If you uploaded an avatar with such a part, upload it again.
+- Fixed faceted gems and other hard-edged small parts that could hardly be reduced and used up the triangles of the rest. On a tail with 18 gems of a few millimeters, the gems kept 31% of all triangles.
+- Fixed small parts vanishing entirely when the limits against clipping held most of a mesh.
+- Results change for meshes with such parts, mostly for the better at the same triangle count. Check your avatar once after updating.
 
 **繁體中文**
 
 - 修正尾巴、項鍊等由 PhysBone 控制的部位,擺動時變成一片平面的問題。靜止時筆直的部位會失去彎曲所需的頂點;現在減面時也會計算這些部位彎曲時的誤差(支援 VRChat PhysBone 與 Dynamic Bone)。如果已上傳的 avatar 有這類部位,請重新上傳。
+- 修正切割寶石等硬邊小零件幾乎無法減面、佔用其他部位面數的問題。以一條有 18 顆數毫米寶石的尾巴為例,這些寶石原本就用掉 31% 的面數。
+- 修正防穿模限制鎖住大部分 mesh 時,小零件整個消失的問題。
+- 有這類零件的 mesh 減面結果會改變,多數在相同面數下更好。更新後請檢查一次你的 avatar。
 
 **日本語**
 
 - 尻尾やネックレスなど PhysBone で揺れるパーツが、動くと平らな板のようになる問題を修正しました。静止時にまっすぐなパーツは、曲げるのに必要な頂点を失っていました。これらのパーツを曲げた状態でも誤差を計算するようにしました(VRChat PhysBone と Dynamic Bone に対応)。該当するパーツのあるアバターをアップロード済みの場合は、再アップロードしてください。
+- カットされた宝石など、角の立った小さなパーツがほとんど削減できず、他の部分の三角形を使い切っていた問題を修正しました。数ミリの宝石が 18 個付いた尻尾では、宝石だけで全体の 31% を使っていました。
+- 突き抜け防止の制限がメッシュの大部分にかかると、小さなパーツが丸ごと消えることがある問題を修正しました。
+- こうしたパーツのあるメッシュは削減結果が変わります(多くは同じ三角形数でより良くなります)。更新後にアバターを一度確認してください。
 
 ### 4.2.8
 

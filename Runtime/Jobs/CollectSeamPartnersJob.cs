@@ -20,6 +20,21 @@ namespace Touma.MeshSimplification
         internal static bool DevWeldSeams = true;
     }
 
+    /// <summary>
+    /// A corner where three or more surfaces meet (the facets of a gem, hard edges, the islands of a texture) has one vertex per
+    /// surface. When it slides along an edge, the surfaces beside the edge collapse a triangle; the others have no vertex at the
+    /// other end to merge with. Their vertex comes along instead: it moves to the other end with its own texture coordinate and
+    /// normal. Without that no such corner could ever move, and faceted parts of a few millimeters kept hundreds of triangles.
+    /// </summary>
+    static class SeamCorners
+    {
+        // Development knob (set by the eval server via reflection).
+        /// <summary>0 = corners stay, 1 = they slide along seams, 2 = they also move into a surface.</summary>
+        internal static int Mode = 1;
+        /// <summary>Largest seam group a corner joins (work grows with the size, see <see cref="CollectSeamPartnersJob"/>).</summary>
+        public const int MaxGroupSize = 32;
+    }
+
     static class NormalError
     {
         /// <summary>

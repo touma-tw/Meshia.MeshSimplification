@@ -56,6 +56,9 @@ namespace Touma.MeshSimplification
         /// Optional caller supplied posed positions, pose-major (<c>pose * vertexCount + vertex</c>); owned by the caller, copied at load.
         /// </summary>
         internal NativeArray<float3> ExternalPosePositions;
+        /// <summary>Optional, see <see cref="VertexConstraints.SwingingVertices"/>; owned by the caller, copied at load.</summary>
+        internal NativeArray<bool> ExternalSwingingVertices;
+        NativeList<bool> VertexSwings;
         /// <summary>
         /// Optional blend shapes of the mesh, to find the seams of parts collapsed into one point (see <see cref="CollectSeamPartnersJob"/>);
         /// owned by the caller, only read while loading.
@@ -133,6 +136,8 @@ namespace Touma.MeshSimplification
             meshSimplifier.ExternalVertexMaxDeviation = nativeMaxDeviation;
             var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
             meshSimplifier.ExternalPosePositions = nativePosePositions;
+            var nativeSwinging = constraintsForMesh?.SwingingVertices is { } swingingForMesh ? new NativeArray<bool>(swingingForMesh, allocator) : default;
+            meshSimplifier.ExternalSwingingVertices = nativeSwinging;
             meshSimplifier.ExternalBlendShapes = blendShapes;
             var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
             meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
@@ -150,6 +155,7 @@ namespace Touma.MeshSimplification
             if (nativeVertexWeights.IsCreated) nativeVertexWeights.Dispose(load);
             if (nativeMaxDeviation.IsCreated) nativeMaxDeviation.Dispose(load);
             if (nativePosePositions.IsCreated) nativePosePositions.Dispose(load);
+            if (nativeSwinging.IsCreated) nativeSwinging.Dispose(load);
 
             var simplifiedMeshDataArray = Mesh.AllocateWritableMeshData(1);
             NativeList<BlendShapeData> simplifiedBlendShapes = new(allocator);
@@ -217,6 +223,8 @@ namespace Touma.MeshSimplification
                     meshSimplifier.ExternalVertexMaxDeviation = nativeMaxDeviation;
                     var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
                     meshSimplifier.ExternalPosePositions = nativePosePositions;
+                    var nativeSwinging = constraintsForMesh?.SwingingVertices is { } swingingForMesh ? new NativeArray<bool>(swingingForMesh, allocator) : default;
+                    meshSimplifier.ExternalSwingingVertices = nativeSwinging;
                     meshSimplifier.ExternalBlendShapes = blendShapes;
                     var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
                     meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
@@ -232,6 +240,7 @@ namespace Touma.MeshSimplification
                     if (nativeVertexWeights.IsCreated) nativeVertexWeights.Dispose(load);
                     if (nativeMaxDeviation.IsCreated) nativeMaxDeviation.Dispose(load);
                     if (nativePosePositions.IsCreated) nativePosePositions.Dispose(load);
+                    if (nativeSwinging.IsCreated) nativeSwinging.Dispose(load);
                     NativeList<BlendShapeData> simplifiedBlendShapes = new(allocator);
                     simplifiedBlendShapesList[i] = simplifiedBlendShapes;
 
@@ -309,6 +318,8 @@ namespace Touma.MeshSimplification
             meshSimplifier.ExternalVertexMaxDeviation = nativeMaxDeviation;
             var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
             meshSimplifier.ExternalPosePositions = nativePosePositions;
+            var nativeSwinging = constraintsForMesh?.SwingingVertices is { } swingingForMesh ? new NativeArray<bool>(swingingForMesh, allocator) : default;
+            meshSimplifier.ExternalSwingingVertices = nativeSwinging;
             meshSimplifier.ExternalBlendShapes = blendShapes;
             var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
             meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
@@ -326,6 +337,7 @@ namespace Touma.MeshSimplification
             if (nativeVertexWeights.IsCreated) nativeVertexWeights.Dispose(load);
             if (nativeMaxDeviation.IsCreated) nativeMaxDeviation.Dispose(load);
             if (nativePosePositions.IsCreated) nativePosePositions.Dispose(load);
+            if (nativeSwinging.IsCreated) nativeSwinging.Dispose(load);
 
             var simplifiedMeshDataArray = Mesh.AllocateWritableMeshData(1);
             NativeList<BlendShapeData> simplifiedBlendShapes = new(allocator);
@@ -511,6 +523,8 @@ namespace Touma.MeshSimplification
             VertexMaxDeviation = new(allocator);
             VertexPlaneCounts = new(allocator);
             ExternalPosePositions = default;
+            ExternalSwingingVertices = default;
+            VertexSwings = new(allocator);
             ExternalBlendShapes = default;
             ExternalBlendShapeWeights = default;
             VertexPosePositions = new(allocator);
@@ -800,6 +814,12 @@ namespace Touma.MeshSimplification
                 VertexPoseQuadrics.Clear();
             }
 
+            VertexSwings.Clear();
+            if (VertexPosePositions.Length != 0 && ExternalSwingingVertices.IsCreated && ExternalSwingingVertices.Length == vertexCount)
+            {
+                VertexSwings.AddRange(ExternalSwingingVertices);
+            }
+
             VertexNormalQuadrics.Clear();
             if (options.PreserveShading && meshData.HasVertexAttribute(VertexAttribute.Normal))
             {
@@ -914,6 +934,8 @@ namespace Touma.MeshSimplification
                 VertexNormalQuadrics = VertexNormalQuadrics.AsArray(),
                 NormalErrorWeight = NormalError.DevWeight,
                 MoveSeams = (Options.PreserveHairStrands || Options.PreserveShading) && HairStrands.MoveSeams,
+                SeamCornerMode = SeamCorners.Mode,
+                VertexSwings = VertexSwings.AsArray(),
                 VertexTangentBuffer = VertexTangentBuffer.AsDeferredJobArray(),
                 VertexColorBuffer = VertexColorBuffer.AsDeferredJobArray(),
                 VertexTexCoord0Buffer = VertexTexCoord0Buffer.AsDeferredJobArray(),
@@ -1042,6 +1064,7 @@ namespace Touma.MeshSimplification
                 VertexPlaneCounts.Dispose(inputDeps),
                 VertexPosePositions.Dispose(inputDeps),
                 VertexPoseQuadrics.Dispose(inputDeps),
+                VertexSwings.Dispose(inputDeps),
                 VertexPartIds.Dispose(inputDeps),
                 PartTriangleCounts.Dispose(inputDeps),
                 VertexStrandGuards.Dispose(inputDeps),
@@ -1091,6 +1114,7 @@ namespace Touma.MeshSimplification
             VertexPlaneCounts.Dispose();
             VertexPosePositions.Dispose();
             VertexPoseQuadrics.Dispose();
+            VertexSwings.Dispose();
             VertexPartIds.Dispose();
             PartTriangleCounts.Dispose();
             VertexStrandGuards.Dispose();
@@ -1538,6 +1562,8 @@ namespace Touma.MeshSimplification
                 VertexNormalQuadrics = VertexNormalQuadrics.AsArray(),
                 NormalErrorWeight = NormalError.DevWeight,
                 MoveSeams = (Options.PreserveHairStrands || Options.PreserveShading) && HairStrands.MoveSeams,
+                SeamCornerMode = SeamCorners.Mode,
+                VertexSwings = VertexSwings.AsArray(),
                 VertexBlendIndicesBuffer = VertexBlendIndicesBuffer.AsDeferredJobArray(),
                 VertexContainingSubMeshIndices = VertexContainingSubMeshIndices.AsDeferredJobArray(),
                 PreserveBorderEdgesBoneIndices = preserveBorderEdgesBoneIndices,

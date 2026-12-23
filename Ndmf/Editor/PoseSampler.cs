@@ -68,6 +68,12 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             return skeleton.Sample(targets);
         }
 
+        /// <summary>The <see cref="VertexConstraints.SwingingVertices"/> that belong to sampled poses.</summary>
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Vector3[][], bool[]> SwingingVertices = new();
+
+        internal static bool[]? GetSwingingVertices(Vector3[][]? poses)
+            => poses != null && SwingingVertices.TryGetValue(poses, out var vertices) ? vertices : null;
+
         internal static bool CanSample(GameObject avatarRoot, IEnumerable<Renderer> renderers)
             => renderers.Any(r => r is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)
                 && avatarRoot.TryGetComponent<Animator>(out var animator)
@@ -85,6 +91,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         {
             readonly List<Dictionary<Transform, Transform>> mirrors = new();
             readonly List<Transform> mirrorRoots = new();
+            HashSet<Transform> swinging = new();
 
             /// <summary>False once something else destroyed the hidden objects.</summary>
             public bool IsAlive => mirrorRoots.All(root => root != null);
@@ -105,7 +112,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                             t.localRotation = t.localRotation;
                             t.localScale = t.localScale;
                         }
-                        ApplyPose(avatarRoot, avatar, mirrorRoots[^1], mirror, pose, sideways: mirrors.Count > 2);
+                        swinging = ApplyPose(avatarRoot, avatar, mirrorRoots[^1], mirror, pose, sideways: mirrors.Count > 2);
                     }
                 }
                 catch (Exception)
@@ -151,9 +158,19 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                         // and the simplifier otherwise only measures the unshaped mesh.
                         samples.Add(restVertices);
                     }
-                    result[renderer] = samples.Select(p => p.Select(v => v * scale).ToArray()).ToArray();
+                    var poses = samples.Select(p => p.Select(v => v * scale).ToArray()).ToArray();
+                    if (FindSwingingVertices(renderer) is { } vertices) SwingingVertices.Add(poses, vertices);
+                    result[renderer] = poses;
                 }
                 return result;
+            }
+
+            bool[]? FindSwingingVertices(SkinnedMeshRenderer renderer)
+            {
+                var swings = renderer.bones.Select(bone => bone != null && swinging.Contains(bone)).ToArray();
+                if (!swings.Contains(true)) return null;
+                var vertices = renderer.sharedMesh.boneWeights.Select(w => w.boneIndex0 < swings.Length && swings[w.boneIndex0]).ToArray();
+                return vertices.Contains(true) ? vertices : null;
             }
 
             public void Dispose()
@@ -235,6 +252,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             }
             constraints ??= new VertexConstraints();
             constraints.PosePositions = poses;
+            constraints.SwingingVertices = GetSwingingVertices(poses);
             return constraints;
         }
 
@@ -261,7 +279,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             return copy;
         }
 
-        static void ApplyPose(GameObject avatarRoot, Avatar avatar, Transform mirrorRoot, Dictionary<Transform, Transform> mirror, (string Muscle, float Value)[] muscles, bool sideways)
+        static HashSet<Transform> ApplyPose(GameObject avatarRoot, Avatar avatar, Transform mirrorRoot, Dictionary<Transform, Transform> mirror, (string Muscle, float Value)[] muscles, bool sideways)
         {
             var rest = mirror.Values.ToDictionary(t => t, t => (t.position, t.rotation));
             using (var handler = new HumanPoseHandler(avatar, mirrorRoot))
@@ -278,8 +296,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 }
                 handler.SetHumanPose(ref pose);
             }
-            SwingingBones.Bend(avatarRoot, mirror, sideways);
+            var swinging = SwingingBones.Bend(avatarRoot, mirror, sideways);
             FollowMergeArmatures(avatarRoot, mirror, rest);
+            return swinging;
         }
 
         /// <summary>

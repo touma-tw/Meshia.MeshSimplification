@@ -73,13 +73,15 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         /// Curls every chain in the copy of the skeleton, each bone by <see cref="BendAngle"/>. Two poses with different
         /// <paramref name="sideways"/> bend it in perpendicular directions.
         /// </summary>
-        public static void Bend(GameObject avatarRoot, Dictionary<Transform, Transform> mirror, bool sideways)
+        /// <returns>The bones of all chains (of the avatar, not the copy).</returns>
+        public static HashSet<Transform> Bend(GameObject avatarRoot, Dictionary<Transform, Transform> mirror, bool sideways)
         {
             var done = new HashSet<Transform>();
             foreach (var (root, ignored) in FindChains(avatarRoot))
             {
                 Bend(root, Vector3.zero, ignored);
             }
+            return done;
 
             void Bend(Transform bone, Vector3 axis, IList? ignored)
             {

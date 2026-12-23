@@ -60,6 +60,9 @@ namespace Touma.MeshSimplification
         public NativeArray<NormalQuadric> VertexNormalQuadrics;
         public float NormalErrorWeight;
         public bool MoveSeams;
+        public int SeamCornerMode;
+        [ReadOnly]
+        public NativeArray<bool> VertexSwings;
         public void Execute(int index)
         {
             var mergeFactory = new MergeFactory
@@ -93,6 +96,8 @@ namespace Touma.MeshSimplification
                 VertexNormalQuadrics = VertexNormalQuadrics,
                 NormalErrorWeight = NormalErrorWeight,
                 MoveSeams = MoveSeams,
+                SeamCornerMode = SeamCornerMode,
+                VertexSwings = VertexSwings,
             };
             var edge = Edges[index];
             if (!mergeFactory.TryCreateMerge(edge, 0, 0, out var merge))

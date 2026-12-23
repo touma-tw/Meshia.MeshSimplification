@@ -544,6 +544,58 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// A faceted gem: every triangle has its own vertices, so many surfaces meet at each corner. It has to be reducible,
+        /// without cracks and without losing its volume.
+        /// </summary>
+        [Test]
+        public void ShouldReduceFacetedParts()
+        {
+            var sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            var sourceVertices = sphere.vertices;
+            var sourceTriangles = sphere.triangles;
+            var vertices = new Vector3[sourceTriangles.Length];
+            var normals = new Vector3[sourceTriangles.Length];
+            for (int i = 0; i < sourceTriangles.Length; i += 3)
+            {
+                for (int k = 0; k < 3; k++) vertices[i + k] = sourceVertices[sourceTriangles[i + k]];
+                var normal = Vector3.Cross(vertices[i + 1] - vertices[i], vertices[i + 2] - vertices[i]).normalized;
+                normals[i] = normals[i + 1] = normals[i + 2] = normal;
+            }
+            var mesh = new Mesh { vertices = vertices, normals = normals, triangles = System.Linq.Enumerable.Range(0, vertices.Length).ToArray() };
+
+            static float Volume(Mesh m)
+            {
+                var positions = m.vertices;
+                var indices = m.triangles;
+                var volume = 0f;
+                for (int i = 0; i < indices.Length; i += 3) volume += Vector3.Dot(positions[indices[i]], Vector3.Cross(positions[indices[i + 1]], positions[indices[i + 2]])) / 6f;
+                return Mathf.Abs(volume);
+            }
+
+            var target = sourceTriangles.Length / 3 / 5;
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = target }, MeshSimplifierOptions.Default, simplifiedMesh);
+            Assert.AreEqual(target, simplifiedMesh.triangles.Length / 3, 3);
+            Assert.Greater(Volume(simplifiedMesh), Volume(mesh) * 0.8f, "volume");
+
+            var newVertices = simplifiedMesh.vertices;
+            var newTriangles = simplifiedMesh.triangles;
+            var edges = new Dictionary<(Vector3, Vector3), int>();
+            for (int i = 0; i < newTriangles.Length; i++)
+            {
+                var a = newVertices[newTriangles[i]];
+                var b = newVertices[newTriangles[i % 3 == 2 ? i - 2 : i + 1]];
+                edges[(a, b)] = edges.TryGetValue((a, b), out var count) ? count + 1 : 1;
+            }
+            foreach (var (a, b) in edges.Keys)
+            {
+                Assert.IsTrue(edges.ContainsKey((b, a)), "open edge: the facets came apart");
+            }
+            Object.DestroyImmediate(simplifiedMesh);
+            Object.DestroyImmediate(mesh);
+        }
+
+        /// <summary>
         /// A closed bead whose UV seam ends at vertices that are not split has no border: Preserve Border Edges must not change anything.
         /// </summary>
         [Test]

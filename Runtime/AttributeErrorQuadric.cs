@@ -124,6 +124,9 @@ namespace Touma.MeshSimplification
             };
         }
 
+        /// <summary>Position only quadric <c>pᵀ A p + 2 bᵀ p + c</c>.</summary>
+        internal static AttributeErrorQuadric FromPositionQuadric(double3x3 a, double3 b, double c) => new() { App = a, Bp = b, C = c };
+
         /// <summary>
         /// Builds a position only plane quadric (UV components are unconstrained).
         /// Used to constrain border vertices the same way the geometric quadric does.

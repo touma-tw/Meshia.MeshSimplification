@@ -81,7 +81,7 @@ namespace Touma.MeshSimplification.Editor
                     Run(target, null, constraints, destination);
                 }
             }
-            if (constraints?.FallbackMaxDeviation != null && MissedTarget(destination, target))
+            if (constraints?.FallbackMaxDeviation != null && (MissedTarget(destination, target) || LostParts(mesh, destination)))
             {
                 Run(target, bones, WithFallback(constraints), destination);
             }
@@ -116,7 +116,7 @@ namespace Touma.MeshSimplification.Editor
                     await Run(target, null, constraints, destination);
                 }
             }
-            if (constraints?.FallbackMaxDeviation != null && MissedTarget(destination, target))
+            if (constraints?.FallbackMaxDeviation != null && (MissedTarget(destination, target) || LostParts(mesh, destination)))
             {
                 await Run(target, bones, WithFallback(constraints), destination);
             }
@@ -140,6 +140,39 @@ namespace Touma.MeshSimplification.Editor
             => target.Kind == MeshSimplificationTargetKind.AbsoluteTriangleCount
                 && CountTriangles(destination) > target.Value + Mathf.Max(2f, target.Value * 0.01f);
 
+        /// <summary>
+        /// Whether whole parts of the mesh are gone. It happens when limits hold nearly everything else: the few parts without limits
+        /// then pay for the whole reduction until nothing is left of them, although the target is reached.
+        /// </summary>
+        static bool LostParts(Mesh mesh, Mesh destination) => CountParts(destination) < CountParts(mesh);
+
+        /// <summary>Number of connected parts; vertices split by seams share their position and belong together.</summary>
+        static int CountParts(Mesh mesh)
+        {
+            var vertices = mesh.vertices;
+            var parents = new int[vertices.Length];
+            var first = new Dictionary<Vector3, int>(vertices.Length);
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (!first.TryGetValue(vertices[i], out parents[i])) first[vertices[i]] = parents[i] = i;
+            }
+            int Root(int i)
+            {
+                while (parents[i] != i) i = parents[i] = parents[parents[i]];
+                return i;
+            }
+            var triangles = mesh.triangles;
+            for (int i = 0; i + 2 < triangles.Length; i += 3)
+            {
+                var root = Root(triangles[i]);
+                parents[Root(triangles[i + 1])] = root;
+                parents[Root(triangles[i + 2])] = root;
+            }
+            var roots = new HashSet<int>();
+            foreach (var vertex in triangles) roots.Add(Root(vertex));
+            return roots.Count;
+        }
+
         static long CountTriangles(Mesh mesh)
         {
             long triangles = 0;
@@ -158,6 +191,7 @@ namespace Touma.MeshSimplification.Editor
             Weights = constraints.Weights,
             MaxDeviation = constraints.FallbackMaxDeviation,
             PosePositions = constraints.PosePositions,
+            SwingingVertices = constraints.SwingingVertices,
             BlendShapeWeights = constraints.BlendShapeWeights,
         };
 

@@ -18,6 +18,10 @@ namespace Touma.MeshSimplification
         public float NormalErrorWeight;
         /// <summary>See <see cref="HairStrands.MoveSeams"/>.</summary>
         public bool MoveSeams;
+        /// <summary>See <see cref="SeamCorners.Mode"/>.</summary>
+        public int SeamCornerMode;
+        /// <summary>See <see cref="VertexConstraints.SwingingVertices"/>; empty when unused.</summary>
+        public NativeArray<bool> VertexSwings;
         public NativeParallelMultiHashMap<int, int> VertexContainingTriangles;
         public NativeBitArray VertexIsBorderEdgeBits;
         public NativeBitArray VertexIsUVSeamBits;
@@ -95,7 +99,7 @@ namespace Touma.MeshSimplification
                 {
                     return false;
                 }
-                cost += PoseError(x, y, LerpFactor(x, y, position)) + ShadingError(x, y, position);
+                cost += PoseError(x, y, position) + ShadingError(x, y, position);
                 if (VertexNormalQuadrics.Length != 0)
                 {
                     // The position above only suits the shape: staying at an endpoint can be better for the normals.
@@ -245,6 +249,7 @@ namespace Touma.MeshSimplification
             var t = LerpFactor(x, y, position);
             var useUv = UseAttributeAwareError && UvErrorWeight > 0f && VertexAttributeErrorQuadrics.Length != 0;
             var hasUv = VertexTexCoord0Buffer.Length != 0;
+            var poseOffset = PoseOffset.Create(VertexPositionBuffer, Triangles, VertexContainingTriangles, x, y, t, position, VertexSwings);
             var cost = 0f;
             foreach (var pair in pairs)
             {
@@ -257,7 +262,7 @@ namespace Touma.MeshSimplification
                 {
                     cost += (VertexErrorQuadrics[pair.x] + VertexErrorQuadrics[pair.y]).ComputeError(position);
                 }
-                cost += PoseError(pair.x, pair.y, t) + ShadingError(pair.x, pair.y, position);
+                cost += PoseError(pair.x, pair.y, t, poseOffset) + ShadingError(pair.x, pair.y, position);
                 if (ExceedsDeviationLimit(pair.x, pair.y, position))
                 {
                     return false;
@@ -314,7 +319,17 @@ namespace Touma.MeshSimplification
         /// Error of the merge in the sample poses: the merged vertex sits between the posed positions of the endpoints
         /// (at <paramref name="t"/> from <paramref name="a"/> to <paramref name="b"/>) and is measured against both endpoints' posed quadrics.
         /// </summary>
-        readonly float PoseError(int a, int b, float t)
+        readonly float PoseError(int a, int b, float3 position)
+        {
+            if (VertexPoseQuadrics.Length == 0)
+            {
+                return 0f;
+            }
+            var t = LerpFactor(a, b, position);
+            return PoseError(a, b, t, PoseOffset.Create(VertexPositionBuffer, Triangles, VertexContainingTriangles, a, b, t, position, VertexSwings));
+        }
+
+        readonly float PoseError(int a, int b, float t, PoseOffset poseOffset = default)
         {
             var vertexCount = VertexPositionBuffer.Length;
             if (VertexPoseQuadrics.Length == 0 || vertexCount == 0)
@@ -326,7 +341,7 @@ namespace Touma.MeshSimplification
             for (int pose = 0; pose < poseCount; pose++)
             {
                 var offset = pose * vertexCount;
-                var position = math.lerp(VertexPosePositions[offset + a], VertexPosePositions[offset + b], t);
+                var position = math.lerp(VertexPosePositions[offset + a], VertexPosePositions[offset + b], t) + poseOffset.InPose(VertexPosePositions, offset);
                 error += math.max((VertexPoseQuadrics[offset + a] + VertexPoseQuadrics[offset + b]).ComputeError(position), 0f);
             }
             return error;
@@ -384,12 +399,57 @@ namespace Touma.MeshSimplification
                         continue;
                     }
                     var target = FindAdjacentInGroup(partner, stay);
-                    if (target < 0)
-                    {
-                        return float.PositiveInfinity;
-                    }
-                    cost += PairCost(partner, target);
+                    cost += target >= 0 ? PairCost(partner, target) : CarryCost(partner, stay);
                 }
+            }
+            return cost;
+        }
+
+        /// <summary>
+        /// Error of moving <paramref name="corner"/> to <paramref name="stay"/>'s position as a vertex of its own (see
+        /// <see cref="SeamCorners"/>), or infinity when it must not.
+        /// </summary>
+        public readonly float CarryCost(int corner, int stay)
+        {
+            if (SeamCornerMode == 0 || (SeamCornerMode == 1 && !IsSeamVertex(stay)) || PreservedVertexPredicator.IsPreserved(corner))
+            {
+                return float.PositiveInfinity;
+            }
+            var size = 1;
+            foreach (var _ in VertexSeamPartners.GetValuesForKey(stay))
+            {
+                if (++size > SeamCorners.MaxGroupSize)
+                {
+                    return float.PositiveInfinity;
+                }
+            }
+            var position = VertexPositionBuffer[stay];
+            if (VertexMaxDeviation.Length != 0)
+            {
+                var limit = math.min(VertexMaxDeviation[corner], VertexMaxDeviation[stay]);
+                if (limit < float.MaxValue && math.max(VertexErrorQuadrics[corner].ComputeError(position), 0f) > limit * limit * math.max(VertexPlaneCounts[corner], 1))
+                {
+                    return float.PositiveInfinity;
+                }
+            }
+            float cost;
+            if (UseAttributeAwareError && UvErrorWeight > 0f && VertexAttributeErrorQuadrics.Length != 0)
+            {
+                var uv = VertexTexCoord0Buffer.Length != 0 ? VertexTexCoord0Buffer[corner].xy : float2.zero;
+                cost = VertexAttributeErrorQuadrics[corner].ComputeError(position, uv * UvErrorWeight);
+            }
+            else
+            {
+                cost = VertexErrorQuadrics[corner].ComputeError(position);
+            }
+            var vertexCount = VertexPositionBuffer.Length;
+            for (int offset = 0; offset < VertexPoseQuadrics.Length; offset += vertexCount)
+            {
+                cost += math.max(VertexPoseQuadrics[offset + corner].ComputeError(VertexPosePositions[offset + stay]), 0f);
+            }
+            if (VertexNormalQuadrics.Length != 0)
+            {
+                cost += NormalErrorWeight * VertexNormalQuadrics[corner].ComputeError(position, VertexNormalBuffer[corner].xyz);
             }
             return cost;
         }

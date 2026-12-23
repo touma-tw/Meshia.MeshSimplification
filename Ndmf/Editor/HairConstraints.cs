@@ -63,6 +63,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 // The bones of hair swing (see SwingingBones), but it follows no joints: one pose shows what bends, and the others would
                 // only repeat the shape and count it more than the tips.
                 PosePositions = KeepPoses ? constraints?.PosePositions?.Take(1).ToArray() : null,
+                SwingingVertices = KeepPoses ? constraints?.SwingingVertices : null,
             };
             if (DisplayedShape && target is SkinnedMeshRenderer skinned && skinned.sharedMesh != null && skinned.sharedMesh.blendShapeCount > 0)
             {

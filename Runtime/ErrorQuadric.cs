@@ -140,6 +140,10 @@ namespace Touma.MeshSimplification
             return (float3)math.mul(math.inverse(a), pull * (double3)anchor - new double3(m3, m6, m8));
         }
 
+        /// <summary>The same error as a function of position and UV that ignores the UV.</summary>
+        public readonly AttributeErrorQuadric ToAttributeQuadric()
+            => AttributeErrorQuadric.FromPositionQuadric(new double3x3(m0, m1, m2, m1, m4, m5, m2, m5, m7), new double3(m3, m6, m8), m9);
+
         public readonly float ComputeError(float3 position)
         {
             double x = position.x;

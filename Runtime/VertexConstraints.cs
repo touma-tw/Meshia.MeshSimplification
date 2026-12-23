@@ -34,6 +34,12 @@ namespace Touma.MeshSimplification
         public UnityEngine.Vector3[][]? PosePositions;
 
         /// <summary>
+        /// Vertices on bones that physics bends far (tails, ribbons), where the poses also follow merged vertices that do not lie on
+        /// their edge (see <see cref="PoseOffset"/>). May be null (none).
+        /// </summary>
+        public bool[]? SwingingVertices;
+
+        /// <summary>
         /// Blend shape weights (0-100, one per blend shape of the mesh) of the shape to simplify: errors are measured on the mesh
         /// as these weights display it instead of its base shape. The result is still written in the base shape. May be null.
         /// </summary>
