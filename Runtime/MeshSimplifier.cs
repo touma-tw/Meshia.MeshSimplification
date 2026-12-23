@@ -774,6 +774,7 @@ namespace Touma.MeshSimplification
                 VertexPosePositions.ResizeUninitialized(ExternalPosePositions.Length);
                 VertexPosePositions.AsArray().CopyFrom(ExternalPosePositions);
                 VertexPoseQuadrics.ResizeUninitialized(ExternalPosePositions.Length);
+                var poseQuadrics = VertexPoseQuadrics.AsArray();
                 var computePoseQuadrics = new ComputePoseQuadricsJob
                 {
                     PosePositions = VertexPosePositions.AsArray(),
@@ -781,8 +782,16 @@ namespace Touma.MeshSimplification
                     VertexContainingTriangles = VertexContainingTriangles,
                     VertexCount = vertexCount,
                     PoseCount = poseCount,
-                    PoseQuadrics = VertexPoseQuadrics.AsArray(),
+                    PoseQuadrics = poseQuadrics,
                 }.Schedule(vertexCount, 64, JobHandle.CombineDependencies(constructTriangles, constructVertexContainingTrianglesAndTriangleDiscardedBits));
+                if (hasExternalWeights)
+                {
+                    computePoseQuadrics = new ScalePoseQuadricsJob
+                    {
+                        VertexWeights = ExternalVertexWeights,
+                        PoseQuadrics = poseQuadrics,
+                    }.Schedule(poseCount * vertexCount, 256, computePoseQuadrics);
+                }
                 constructDeviationLimits = JobHandle.CombineDependencies(constructDeviationLimits, computePoseQuadrics);
             }
             else

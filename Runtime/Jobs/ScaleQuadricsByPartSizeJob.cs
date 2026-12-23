@@ -238,4 +238,20 @@ namespace Touma.MeshSimplification
             }
         }
     }
+
+    /// <summary>
+    /// Multiplies the pose quadrics by the caller supplied vertex weights, like the errors at rest.
+    /// </summary>
+    [BurstCompile]
+    struct ScalePoseQuadricsJob : IJobParallelFor
+    {
+        [ReadOnly]
+        public NativeArray<float> VertexWeights;
+        public NativeArray<ErrorQuadric> PoseQuadrics;
+
+        public void Execute(int index)
+        {
+            PoseQuadrics[index] = PoseQuadrics[index] * math.max(VertexWeights[index % VertexWeights.Length], 0f);
+        }
+    }
 }

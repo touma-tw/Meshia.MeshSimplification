@@ -21,7 +21,7 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 - **Double precision error metric.** Avatar meshes sit ~1 m from their origin, where the original single-precision quadric error was mostly rounding noise. This alone removed the lip spikes and eye artifacts seen on faces.
 - **Welded seams.** Vertices split by UV seams or hard normals are kept together, so seams never crack open (no more holes on bodies at low triangle counts).
 - **Real borders only.** Border protection applies to true openings (hems, cuffs, cut-outs), using boundary planes that keep their shape while still allowing simplification along them.
-- **Bent poses count.** The error is also measured with elbows, knees, wrists and fingers bent, so joints keep the rings they need to bend. Hands and fingers (the per-bone list) are not reduced by default, on the body as well as on gloves, unless the rest of the mesh cannot reach the target without them; rings, bracelets and other accessories that merely sit on them are reduced to their target.
+- **Bent poses count.** The error is also measured with elbows, knees, wrists and fingers bent, and with the chains PhysBones move (tails, ribbons, necklaces) curled, so they keep the rings they need to bend. Hands and fingers (the per-bone list) are not reduced by default, on the body as well as on gloves, unless the rest of the mesh cannot reach the target without them; rings, bracelets and other accessories that merely sit on them are reduced to their target.
 - **Fast preview.** Moving a slider, switching an option or changing a material only recomputes what it affects, so the NDMF preview follows while you edit.
 - **Layer-aware clipping avoidance** (cascading component). Where a mesh lies within a few millimeters of another layer (skin under a tight top), simplification is limited to a fraction of the gap, so skin and inner clothes do not poke through. A mesh's own back faces count too (thin ribbons, double-sided panels); for meshes that are double-sided everywhere (hair cards) this part is relaxed when the target could not be reached otherwise.
 - **Blend shapes kept on** (body-fit shapes such as slim legs) are taken into account, so merges are judged on the shape that is actually displayed.
@@ -146,7 +146,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **雙精度誤差計算**:avatar 的 mesh 通常離原點約 1 公尺,原版的單精度誤差在那裡幾乎只剩捨入噪音。光是這點就消除了臉部嘴唇的尖刺與眼睛的破綻。
 - **接縫焊接**:因 UV 接縫或硬邊而分裂的頂點會一起移動,接縫不再裂開(低面數時身體不再出現破洞)。
 - **只保護真正的邊界**:邊界保護只作用在真正的開口(下襬、袖口、挖空處),並使用邊界平面約束,保持形狀的同時仍可沿邊界減面。
-- **考慮彎曲姿勢**:誤差也會在手肘、膝蓋、手腕、手指彎曲的姿勢下計算,關節需要的環狀結構會被保留。手與手指(依骨骼保護清單)預設不減面,素體和手套都適用,只有其他部分不足以達到目標面數時才會一起減;戒指、手環等只是戴在手上的飾品則照你設的目標減面。
+- **考慮彎曲姿勢**:誤差也會在手肘、膝蓋、手腕、手指彎曲,以及 PhysBone 控制的部位(尾巴、緞帶、項鍊等)捲曲的姿勢下計算,彎曲需要的環狀結構會被保留。手與手指(依骨骼保護清單)預設不減面,素體和手套都適用,只有其他部分不足以達到目標面數時才會一起減;戒指、手環等只是戴在手上的飾品則照你設的目標減面。
 - **快速的 preview**:拖動滑桿、切換選項或更換材質時只重算受影響的部分,編輯時 NDMF preview 能即時跟上。
 - **避免層間穿模**(Cascading 元件):物件與其他層相距幾公釐內的區域,減面造成的偏移會被限制在間隙的一部分內,皮膚或內層衣物不會穿出。同一網格的背面也算(薄緞帶、雙面布料);整片都是雙面的網格(例如髮片)若因此達不到目標,這部分限制會放寬。
 - **考慮常駐的 blendshape**(例如調整腿型的體型 blendshape):以實際顯示的形狀判斷要合併哪些頂點。
@@ -249,7 +249,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **倍精度の誤差計算**:アバターのメッシュは原点から約1 mの位置にあり、元の単精度の誤差計算ではほぼ丸め誤差だけになっていました。これだけで顔の唇のトゲや目の破綻が解消されました。
 - **継ぎ目の溶接**:UVの継ぎ目やハードエッジで分割された頂点を一緒に動かすため、継ぎ目が割れなくなりました(低ポリでも体に穴が開きません)。
 - **本当の縁だけを保護**:縁の保護は裾・袖口・切り欠きなどの本当の開口部にのみ適用され、形を保ったまま縁に沿った簡略化もできる境界平面を使います。
-- **曲げたポーズも考慮**:肘・膝・手首・指を曲げたポーズでも誤差を計算するため、関節に必要なリング状の構造が残ります。手と指(ボーン別リスト)は、素体でも手袋でも既定では削減しません(残りの部分だけでは目標に届かない場合を除く)。指輪やブレスレットなど、手に着けているだけのアクセサリーは目標どおりに削減します。
+- **曲げたポーズも考慮**:肘・膝・手首・指を曲げたポーズに加え、PhysBone で揺れる部分(尻尾・リボン・ネックレスなど)を曲げたポーズでも誤差を計算するため、曲げるのに必要なリング状の構造が残ります。手と指(ボーン別リスト)は、素体でも手袋でも既定では削減しません(残りの部分だけでは目標に届かない場合を除く)。指輪やブレスレットなど、手に着けているだけのアクセサリーは目標どおりに削減します。
 - **高速なプレビュー**:スライダー・オプション・マテリアルの変更時は影響する部分だけを再計算するため、編集中も NDMF プレビューがすぐに追従します。
 - **レイヤー間の貫通防止**(Cascadingコンポーネント):他のレイヤーから数ミリ以内の部分では、簡略化による変位を隙間の一部に制限し、肌やインナーが突き抜けないようにします。同じメッシュの裏面も対象です(薄いリボン、両面の布)。全体が両面のメッシュ(髪の毛束など)で目標に届かない場合は、この部分の制限を緩めます。
 - **常時オンのブレンドシェイプを考慮**(脚を細くする体型調整など):実際に表示される形状でマージを判断します。
@@ -364,6 +364,20 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 ---
 
 ## Changelog
+
+### 4.2.9
+
+**English**
+
+- Fixed tails, necklaces and other parts moved by PhysBones turning into flat sheets once they swing. A part that is straight at rest lost the vertices it needs to bend; simplification now also measures these parts while bent (VRChat PhysBones and Dynamic Bone). If you uploaded an avatar with such a part, upload it again.
+
+**繁體中文**
+
+- 修正尾巴、項鍊等由 PhysBone 控制的部位,擺動時變成一片平面的問題。靜止時筆直的部位會失去彎曲所需的頂點;現在減面時也會計算這些部位彎曲時的誤差(支援 VRChat PhysBone 與 Dynamic Bone)。如果已上傳的 avatar 有這類部位,請重新上傳。
+
+**日本語**
+
+- 尻尾やネックレスなど PhysBone で揺れるパーツが、動くと平らな板のようになる問題を修正しました。静止時にまっすぐなパーツは、曲げるのに必要な頂点を失っていました。これらのパーツを曲げた状態でも誤差を計算するようにしました(VRChat PhysBone と Dynamic Bone に対応)。該当するパーツのあるアバターをアップロード済みの場合は、再アップロードしてください。
 
 ### 4.2.8
 

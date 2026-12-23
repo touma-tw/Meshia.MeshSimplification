@@ -150,6 +150,8 @@ namespace ToumaMeshEval
         static void After(IReadOnlyList<(Mesh Mesh, MeshSimplificationTarget Target, MeshSimplifierOptions Options, BitArray? Bones, Mesh Destination)> __0)
         {
             foreach (var p in __0) Seen.Add($"simplified|{p.Mesh.name}|{Triangles(p.Mesh)}|target={p.Target.Value}|{Triangles(p.Destination)}|protected={Set(p.Bones)}");
+            // Vertices per bone, in the order of the bones: a chain without vertices in the middle cannot bend.
+            foreach (var p in __0.Where(p => p.Mesh.name.EndsWith("Tail"))) Seen.Add($"bones|{p.Mesh.name}|" + string.Join(" ", p.Destination.boneWeights.GroupBy(w => w.boneIndex0).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")));
         }
     }
 }

@@ -105,7 +105,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                             t.localRotation = t.localRotation;
                             t.localScale = t.localScale;
                         }
-                        ApplyPose(avatarRoot, avatar, mirrorRoots[^1], mirror, pose);
+                        ApplyPose(avatarRoot, avatar, mirrorRoots[^1], mirror, pose, sideways: mirrors.Count > 2);
                     }
                 }
                 catch (Exception)
@@ -220,6 +220,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 signature.Append(merge.suffix ?? "");
             }
 #endif
+            SwingingBones.AppendSignature(avatarRoot, ref signature);
             return signature;
         }
 
@@ -260,7 +261,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             return copy;
         }
 
-        static void ApplyPose(GameObject avatarRoot, Avatar avatar, Transform mirrorRoot, Dictionary<Transform, Transform> mirror, (string Muscle, float Value)[] muscles)
+        static void ApplyPose(GameObject avatarRoot, Avatar avatar, Transform mirrorRoot, Dictionary<Transform, Transform> mirror, (string Muscle, float Value)[] muscles, bool sideways)
         {
             var rest = mirror.Values.ToDictionary(t => t, t => (t.position, t.rotation));
             using (var handler = new HumanPoseHandler(avatar, mirrorRoot))
@@ -277,6 +278,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 }
                 handler.SetHumanPose(ref pose);
             }
+            SwingingBones.Bend(avatarRoot, mirror, sideways);
             FollowMergeArmatures(avatarRoot, mirror, rest);
         }
 

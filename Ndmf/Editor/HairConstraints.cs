@@ -38,7 +38,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         /// <summary>World radius around a vertex in which its strand's width is measured.</summary>
         internal static float WidthRadius = 0.006f;
         internal static bool DisplayedShape = true;
-        internal static bool KeepPoses = false;
+        internal static bool KeepPoses = true;
         internal static bool OwnLimit = false;
 
         /// <summary>
@@ -60,8 +60,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 // Strands are thin and lie on each other, so limits from the mesh's own back surfaces would hold nearly everything.
                 MaxDeviation = OwnLimit ? constraints?.MaxDeviation : constraints?.FallbackMaxDeviation ?? constraints?.MaxDeviation,
                 FallbackMaxDeviation = OwnLimit ? constraints?.FallbackMaxDeviation : null,
-                // Hair moves with the head as a whole: the poses only repeat the rest shape.
-                PosePositions = KeepPoses ? constraints?.PosePositions : null,
+                // The bones of hair swing (see SwingingBones), but it follows no joints: one pose shows what bends, and the others would
+                // only repeat the shape and count it more than the tips.
+                PosePositions = KeepPoses ? constraints?.PosePositions?.Take(1).ToArray() : null,
             };
             if (DisplayedShape && target is SkinnedMeshRenderer skinned && skinned.sharedMesh != null && skinned.sharedMesh.blendShapeCount > 0)
             {
