@@ -112,10 +112,13 @@ namespace Touma.MeshSimplification
             VertexPoseQuadrics = VertexPoseQuadrics,
             VertexNormalBuffer = VertexNormalBuffer,
             NormalErrorWeight = NormalErrorWeight,
+            MoveSeams = MoveSeams,
         };
 
         /// <summary>See <see cref="NormalError"/>.</summary>
         public float NormalErrorWeight;
+        /// <summary>See <see cref="HairStrands.MoveSeams"/>.</summary>
+        public bool MoveSeams;
 
         /// <summary>
         /// Per vertex: whether the strand it belongs to must stay whole (<see cref="MeshSimplifierOptions.PreserveHairStrands"/>).
@@ -594,6 +597,8 @@ namespace Touma.MeshSimplification
             // Seam group: every seam partner of B must move onto the partner of A it shares an edge with,
             // all to A's position, or nothing moves (otherwise the seam would crack open).
             var mergeFactory = MergeFactory;
+            var keepA = (merge.Flags & VertexMergeFlags.KeepA) != 0;
+            var lerpFactor = keepA ? 0f : ComputeLerpFactor(merge.VertexAIndex, merge.VertexBIndex, merge.Position);
             using var partnerMerges = new UnsafeList<VertexMerge>(4, Allocator.Temp);
             foreach (var partner in VertexSeamPartners.GetValuesForKey(merge.VertexBIndex))
             {
@@ -612,10 +617,10 @@ namespace Touma.MeshSimplification
                     VertexBIndex = partner,
                     VertexAVersion = VertexVersions[target],
                     VertexBVersion = VertexVersions[partner],
-                    Position = VertexPositionBuffer[target],
-                    OptimalUv = merge.OptimalUv,
+                    Position = keepA ? VertexPositionBuffer[target] : merge.Position,
+                    OptimalUv = keepA || VertexTexCoord0Buffer.Length == 0 ? merge.OptimalUv : math.lerp(VertexTexCoord0Buffer[target].xy, VertexTexCoord0Buffer[partner].xy, lerpFactor),
                     Cost = merge.Cost,
-                    Flags = VertexMergeFlags.KeepA,
+                    Flags = merge.Flags & VertexMergeFlags.KeepA,
                 };
                 if (WillMakeContainingTriangleFlipped(partnerMerge, partner, target) || WillMakeContainingTriangleFlipped(partnerMerge, target, partner))
                 {
@@ -629,6 +634,31 @@ namespace Touma.MeshSimplification
                 if (!IsDiscardedVertex(partnerMerge.VertexAIndex) && !IsDiscardedVertex(partnerMerge.VertexBIndex))
                 {
                     ApplySingleMerge(partnerMerge);
+                }
+            }
+            if (!keepA)
+            {
+                // The merges of each vertex were recomputed before its partners had moved.
+                RefreshMerges(merge.VertexAIndex);
+                foreach (var partnerMerge in partnerMerges)
+                {
+                    RefreshMerges(partnerMerge.VertexAIndex);
+                }
+            }
+        }
+
+        void RefreshMerges(int vertex)
+        {
+            if (IsDiscardedVertex(vertex))
+            {
+                return;
+            }
+            VertexVersions[vertex]++;
+            foreach (var opponent in VertexMergeOpponentVertices.GetValuesForKey(vertex))
+            {
+                if (MergeFactory.TryCreateMerge(new(vertex, opponent), VertexVersions[vertex], VertexVersions[opponent], out var merge))
+                {
+                    VertexMerges.Enqueue(merge);
                 }
             }
         }

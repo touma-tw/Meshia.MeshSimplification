@@ -14,6 +14,8 @@ namespace Touma.MeshSimplification
         public NativeArray<float4> VertexTexCoord0Buffer;
         public NativeArray<float4> VertexNormalBuffer;
         public float NormalErrorWeight;
+        /// <summary>See <see cref="HairStrands.MoveSeams"/>.</summary>
+        public bool MoveSeams;
         public NativeParallelMultiHashMap<int, int> VertexContainingTriangles;
         public NativeBitArray VertexIsBorderEdgeBits;
         public NativeBitArray VertexIsUVSeamBits;
@@ -134,6 +136,11 @@ namespace Touma.MeshSimplification
                 return false;
             }
 
+            if (MoveSeams && TryCreateSeamMove(x, y, versionX, versionY, math.min(costXOntoY, costYOntoX), out merge))
+            {
+                return true;
+            }
+
             int stay, move, stayVersion, moveVersion;
             float groupCost;
             if (costYOntoX <= costXOntoY)
@@ -155,6 +162,99 @@ namespace Touma.MeshSimplification
                 OptimalUv = VertexTexCoord0Buffer.Length != 0 ? VertexTexCoord0Buffer[stay].xy : float2.zero,
                 Cost = groupCost + CurvatureError(vertices),
                 Flags = VertexMergeFlags.KeepA | (IsSeamVertex(move) ? VertexMergeFlags.SeamGroup : 0),
+            };
+            return true;
+        }
+
+        /// <summary>
+        /// Merges two seam groups that pair up one to one at the position that suits all pairs best, when that is
+        /// cheaper than <paramref name="limit"/>.
+        /// </summary>
+        bool TryCreateSeamMove(int x, int y, int versionX, int versionY, float limit, out VertexMerge merge)
+        {
+            merge = default;
+            var pairs = new FixedList512Bytes<int2>();
+            pairs.Add(new int2(x, y));
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(x))
+            {
+                var target = partner == y ? -1 : FindAdjacentInGroup(partner, y);
+                if (target < 0 || pairs.Length == pairs.Capacity)
+                {
+                    return false;
+                }
+                foreach (var pair in pairs)
+                {
+                    if (pair.y == target)
+                    {
+                        return false;
+                    }
+                }
+                pairs.Add(new int2(partner, target));
+            }
+            var partnersOfY = 0;
+            foreach (var _ in VertexSeamPartners.GetValuesForKey(y))
+            {
+                partnersOfY++;
+            }
+            if (partnersOfY != pairs.Length - 1)
+            {
+                return false;
+            }
+
+            var preserved = PreservedVertexPredicator;
+            var quadric = new ErrorQuadric();
+            foreach (var pair in pairs)
+            {
+                if (preserved.IsPreserved(pair.x) || preserved.IsPreserved(pair.y))
+                {
+                    return false;
+                }
+                quadric += VertexErrorQuadrics[pair.x] + VertexErrorQuadrics[pair.y];
+            }
+            var positionX = VertexPositionBuffer[x];
+            var positionY = VertexPositionBuffer[y];
+            var middle = (positionX + positionY) * 0.5f;
+            var position = quadric.SolveNear(middle);
+            var length = math.distance(positionX, positionY);
+            if (!math.all(math.isfinite(position)) || math.distance(position, middle) > length)
+            {
+                return false;
+            }
+            var t = LerpFactor(x, y, position);
+            var useUv = UseAttributeAwareError && UvErrorWeight > 0f && VertexAttributeErrorQuadrics.Length != 0;
+            var hasUv = VertexTexCoord0Buffer.Length != 0;
+            var cost = 0f;
+            foreach (var pair in pairs)
+            {
+                if (useUv)
+                {
+                    var uv = hasUv ? math.lerp(VertexTexCoord0Buffer[pair.x].xy, VertexTexCoord0Buffer[pair.y].xy, t) : float2.zero;
+                    cost += (VertexAttributeErrorQuadrics[pair.x] + VertexAttributeErrorQuadrics[pair.y]).ComputeError(position, uv * UvErrorWeight);
+                }
+                else
+                {
+                    cost += (VertexErrorQuadrics[pair.x] + VertexErrorQuadrics[pair.y]).ComputeError(position);
+                }
+                cost += PoseError(pair.x, pair.y, t) + ShadingError(pair.x, pair.y, t);
+                if (ExceedsDeviationLimit(pair.x, pair.y, position))
+                {
+                    return false;
+                }
+            }
+            if (!(cost < limit))
+            {
+                return false;
+            }
+            merge = new VertexMerge
+            {
+                VertexAIndex = x,
+                VertexBIndex = y,
+                VertexAVersion = versionX,
+                VertexBVersion = versionY,
+                Position = position,
+                OptimalUv = hasUv ? math.lerp(VertexTexCoord0Buffer[x].xy, VertexTexCoord0Buffer[y].xy, t) : float2.zero,
+                Cost = cost + CurvatureError(new int2(x, y)),
+                Flags = VertexMergeFlags.SeamGroup,
             };
             return true;
         }

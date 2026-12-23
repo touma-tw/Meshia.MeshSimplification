@@ -57,6 +57,7 @@ namespace Touma.MeshSimplification
         [ReadOnly]
         public NativeArray<float4> VertexNormalBuffer;
         public float NormalErrorWeight;
+        public bool MoveSeams;
         public void Execute(int index)
         {
             var mergeFactory = new MergeFactory
@@ -88,6 +89,7 @@ namespace Touma.MeshSimplification
                 VertexPoseQuadrics = VertexPoseQuadrics,
                 VertexNormalBuffer = VertexNormalBuffer,
                 NormalErrorWeight = NormalErrorWeight,
+                MoveSeams = MoveSeams,
             };
             var edge = Edges[index];
             if (!mergeFactory.TryCreateMerge(edge, 0, 0, out var merge))

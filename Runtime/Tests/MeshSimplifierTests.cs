@@ -296,6 +296,70 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// Two sided strands with a UV seam: split vertices move together, so no edge opens.
+        /// </summary>
+        [Test]
+        public void ShouldKeepSeamsOfHairStrandsClosed()
+        {
+            const int RingCount = 40;
+            const int SideCount = 8;
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            for (int ring = 0; ring < RingCount; ring++)
+            {
+                var angle = ring * 0.05f;
+                var outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+                // The last column repeats the first one with another UV.
+                for (int side = 0; side <= SideCount; side++)
+                {
+                    var turn = side % SideCount * 2f * Mathf.PI / SideCount;
+                    vertices.Add(outward * (0.1f + 0.004f * Mathf.Cos(turn)) + new Vector3(0f, 0f, 0.004f * Mathf.Sin(turn)));
+                    uvs.Add(new Vector2(side / (float)SideCount, ring / (float)RingCount));
+                }
+            }
+            for (int ring = 0; ring < RingCount - 1; ring++)
+            {
+                for (int side = 0; side < SideCount; side++)
+                {
+                    int a = ring * (SideCount + 1) + side, c = a + SideCount + 1;
+                    triangles.AddRange(new[] { a, a + 1, c, a + 1, c + 1, c });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            var options = MeshSimplifierOptions.Default;
+            options.PreserveHairStrands = true;
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = triangles.Count / 3 / 4 }, options, simplifiedMesh);
+
+            var positions = simplifiedMesh.vertices;
+            var simplifiedTriangles = simplifiedMesh.triangles;
+            Assert.LessOrEqual(simplifiedTriangles.Length / 3, triangles.Count / 3 / 4);
+            var edges = new Dictionary<(Vector3, Vector3), int>();
+            for (int i = 0; i < simplifiedTriangles.Length; i++)
+            {
+                var from = positions[simplifiedTriangles[i]];
+                var to = positions[simplifiedTriangles[i % 3 == 2 ? i - 2 : i + 1]];
+                edges[(from, to)] = edges.TryGetValue((from, to), out var count) ? count + 1 : 1;
+            }
+            var firstEnd = new Vector3(1f, 0f, 0f);
+            var lastEnd = new Vector3(Mathf.Cos((RingCount - 1) * 0.05f), Mathf.Sin((RingCount - 1) * 0.05f), 0f);
+            foreach (var (from, to) in edges.Keys)
+            {
+                if (edges.ContainsKey((to, from))) continue;
+                // Only the two open ends have borders.
+                var middle = ((from + to) * 0.5f).normalized;
+                Assert.IsTrue(Vector3.Angle(middle, firstEnd) < 6f || Vector3.Angle(middle, lastEnd) < 6f, $"open edge {from:F4} - {to:F4}");
+            }
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(simplifiedMesh);
+        }
+
+        /// <summary>
         /// Simplifying in the displayed shape must still give back the base shape: with nothing to reduce, nothing moves.
         /// </summary>
         [Test]

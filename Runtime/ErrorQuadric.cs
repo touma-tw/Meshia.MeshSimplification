@@ -130,6 +130,16 @@ namespace Touma.MeshSimplification
             return det;
         }
 
+        /// <summary>
+        /// The position of least error, pulled towards <paramref name="anchor"/> in the directions the planes leave open.
+        /// </summary>
+        public readonly float3 SolveNear(float3 anchor)
+        {
+            var pull = (m0 + m4 + m7) * 1e-3 + 1e-12;
+            var a = new double3x3(m0 + pull, m1, m2, m1, m4 + pull, m5, m2, m5, m7 + pull);
+            return (float3)math.mul(math.inverse(a), pull * (double3)anchor - new double3(m3, m6, m8));
+        }
+
         public readonly float ComputeError(float3 position)
         {
             double x = position.x;

@@ -37,12 +37,12 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
             public Vector3[][]? CombinedPoses;
             public VertexConstraints? Combined;
 
-            public Hash128 VisibilitySignature;
-            public bool HasVisibility;
-            public float[]? Visibility;
+            public Hash128 HairWeightsSignature;
+            public bool HasHairWeights;
+            public float[]? HairWeights;
 
             public VertexConstraints? HairSource;
-            public float[]? HairVisibility;
+            public float[]? HairWeightsUsed;
             public VertexConstraints? Hair;
         }
 
@@ -166,18 +166,18 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
         public static VertexConstraints GetHair(GameObject avatarRoot, Renderer target, VertexConstraints? constraints)
         {
             var entry = GetEntry(target);
-            var visibility = GetVisibility(avatarRoot, target, entry);
-            // The displayed shape is part of the visibility signature, so the same visibility means the same blend shape weights.
-            if (entry.Hair == null || !ReferenceEquals(entry.HairSource, constraints) || !ReferenceEquals(entry.HairVisibility, visibility))
+            var weights = GetHairWeights(avatarRoot, target, entry);
+            // The displayed shape is part of the weights' signature, so the same weights mean the same blend shape weights.
+            if (entry.Hair == null || !ReferenceEquals(entry.HairSource, constraints) || !ReferenceEquals(entry.HairWeightsUsed, weights))
             {
                 entry.HairSource = constraints;
-                entry.HairVisibility = visibility;
-                entry.Hair = HairConstraints.Create(constraints, target, visibility);
+                entry.HairWeightsUsed = weights;
+                entry.Hair = HairConstraints.Create(constraints, target, weights);
             }
             return entry.Hair;
         }
 
-        static float[]? GetVisibility(GameObject avatarRoot, Renderer target, Entry entry)
+        static float[]? GetHairWeights(GameObject avatarRoot, Renderer target, Entry entry)
         {
             var bounds = GetGeometry(target)?.Bounds ?? default;
             var occluders = HairConstraints.Occluders(target, bounds, GetLayers(avatarRoot)).ToList();
@@ -191,19 +191,19 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
                 material = OccluderTriangles.Signature(occluder);
                 signature.Append(ref material);
             }
-            if (!entry.HasVisibility || entry.VisibilitySignature != signature)
+            if (!entry.HasHairWeights || entry.HairWeightsSignature != signature)
             {
                 foreach (var occluder in occluders)
                 {
                     GetGeometry(occluder);
                 }
-                entry.Visibility = HairConstraints.ComputeVisibility(target, occluders, Geometries);
-                entry.VisibilitySignature = signature;
-                entry.HasVisibility = true;
-                // Even if the visibility could not be computed (null both times), the shape may have changed.
+                entry.HairWeights = HairConstraints.ComputeWeights(target, occluders, Geometries);
+                entry.HairWeightsSignature = signature;
+                entry.HasHairWeights = true;
+                // Even if the weights could not be computed (null both times), the shape may have changed.
                 entry.Hair = null;
             }
-            return entry.Visibility;
+            return entry.HairWeights;
         }
 
         static List<Renderer> GetLayers(GameObject avatarRoot)

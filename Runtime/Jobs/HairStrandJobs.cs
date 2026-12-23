@@ -18,10 +18,10 @@ namespace Touma.MeshSimplification
         /// <summary>Edges shorter than this fraction of the vertex's longest edge do not tell where the strand goes.</summary>
         internal static float TipShortEdge = 0.35f;
         /// <summary>
-        /// Error scale of the vertices next to a tip: they decide how a strand tapers. Without them a thin strand becomes one long
-        /// needle that is narrower than the original almost everywhere.
+        /// Lets split vertices (UV seams, two sided strands) merge at the best position instead of only onto one another: endpoints
+        /// lie on the curve, so chords between them all fall on its inner side.
         /// </summary>
-        internal static double TaperWeight = 3.0;
+        internal static bool MoveSeams = true;
         /// <summary>Strands whose vertices weigh at least this much (hidden ones weigh less) are kept whole.</summary>
         internal static float GuardWeight = 0.25f;
     }
@@ -98,7 +98,6 @@ namespace Touma.MeshSimplification
         [ReadOnly]
         public NativeParallelMultiHashMap<int, int> VertexSeamPartners;
         public double Weight;
-        public double TaperWeight;
         public float Cosine;
         public float ShortEdge;
         public NativeArray<ErrorQuadric> VertexErrorQuadrics;
@@ -108,7 +107,6 @@ namespace Touma.MeshSimplification
         public void Execute()
         {
             var edges = new NativeList<float3>(32, Allocator.Temp);
-            var nextToTip = new NativeBitArray(VertexPositionBuffer.Length, Allocator.Temp);
             for (int vertex = 0; vertex < VertexPositionBuffer.Length; vertex++)
             {
                 edges.Clear();
@@ -125,30 +123,11 @@ namespace Touma.MeshSimplification
                 {
                     continue;
                 }
-                foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
-                {
-                    var triangle = Triangles[triangleIndex];
-                    nextToTip.Set(triangle.x, true);
-                    nextToTip.Set(triangle.y, true);
-                    nextToTip.Set(triangle.z, true);
-                }
                 var position = VertexPositionBuffer[vertex];
                 VertexErrorQuadrics[vertex] += new ErrorQuadric(new Plane(direction, position)) * Weight;
                 if (VertexAttributeErrorQuadrics.Length != 0)
                 {
                     VertexAttributeErrorQuadrics[vertex] += AttributeErrorQuadric.FromPositionPlane(direction, position) * Weight;
-                }
-            }
-            for (int vertex = 0; vertex < VertexPositionBuffer.Length; vertex++)
-            {
-                if (!nextToTip.IsSet(vertex))
-                {
-                    continue;
-                }
-                VertexErrorQuadrics[vertex] *= TaperWeight;
-                if (VertexAttributeErrorQuadrics.Length != 0)
-                {
-                    VertexAttributeErrorQuadrics[vertex] *= TaperWeight;
                 }
             }
         }

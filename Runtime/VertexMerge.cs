@@ -34,5 +34,9 @@ namespace Touma.MeshSimplification
         /// Vertex B is part of a seam group: every seam partner of B moves onto the partner of A it shares an edge with.
         /// </summary>
         public const int SeamGroup = 2;
+        /// <summary>
+        /// With <see cref="SeamGroup"/> and without <see cref="KeepA"/>: both seam groups pair up one to one and all
+        /// pairs merge at <see cref="VertexMerge.Position"/>, so the seam moves as a whole and stays closed.
+        /// </summary>
     }
 }

@@ -13,19 +13,30 @@ namespace Touma.MeshSimplification.Ndmf.Editor
 {
     /// <summary>
     /// Constraints of meshes with <see cref="MeshSimplifierOptions.PreserveHairStrands"/>. Hair is many overlapping strands of which
-    /// only the outer ones are seen, so the error of a vertex is weighted by how much of it can be seen from around the avatar.
+    /// only the outer ones are seen, so the error of a vertex is weighted by how much of it can be seen from around the avatar and
+    /// by how thin its strand is.
     /// Hair is also commonly restyled with blend shapes, so it is simplified in the displayed shape.
     /// </summary>
     public static class HairConstraints
     {
         /// <summary>Error weight of vertices that are never seen. Physics can still uncover them, so it is not zero.</summary>
-        internal static float HiddenWeight = 0.02f;
+        internal static float HiddenWeight = 0.005f;
         /// <summary>Vertices seen from at least this fraction of the directions have the full weight.</summary>
         internal static float FullyVisible = 0.4f;
         /// <summary>World distance a vertex may lie behind the frontmost surface and still count as seen.</summary>
         internal static float DepthBias = 0.0007f;
         internal static int Directions = 64;
         internal static int Resolution = 512;
+        /// <summary>World width of a strand from which on it has no extra weight.</summary>
+        internal static float WideStrand = 0.01f;
+        /// <summary>
+        /// Error weight of thinner strands: <c>(WideStrand / width) ^ exponent</c>. The same deviation that is invisible on a wide lock
+        /// bends a thin one into visible corners.
+        /// </summary>
+        internal static float ThinExponent = 1f;
+        internal static float MaxThinWeight = 30f;
+        /// <summary>World radius around a vertex in which its strand's width is measured.</summary>
+        internal static float WidthRadius = 0.006f;
         internal static bool DisplayedShape = true;
         internal static bool KeepPoses = false;
         internal static bool OwnLimit = false;
@@ -37,15 +48,15 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         {
             if (!options.PreserveHairStrands) return constraints;
             using var cache = new LayerGeometryCache();
-            return Create(constraints, target, ComputeVisibility(target, layers, cache));
+            return Create(constraints, target, ComputeWeights(target, layers, cache));
         }
 
         /// <summary>Adds the hair constraints to a copy of <paramref name="constraints"/>.</summary>
-        internal static VertexConstraints Create(VertexConstraints? constraints, Renderer target, float[]? visibility)
+        internal static VertexConstraints Create(VertexConstraints? constraints, Renderer target, float[]? weights)
         {
             var result = new VertexConstraints
             {
-                Weights = visibility?.Select(v => Mathf.Lerp(HiddenWeight, 1f, Mathf.Clamp01(v / FullyVisible))).ToArray(),
+                Weights = weights,
                 // Strands are thin and lie on each other, so limits from the mesh's own back surfaces would hold nearly everything.
                 MaxDeviation = OwnLimit ? constraints?.MaxDeviation : constraints?.FallbackMaxDeviation ?? constraints?.MaxDeviation,
                 FallbackMaxDeviation = OwnLimit ? constraints?.FallbackMaxDeviation : null,
@@ -57,6 +68,27 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 result.BlendShapeWeights = Enumerable.Range(0, skinned.sharedMesh.blendShapeCount).Select(skinned.GetBlendShapeWeight).ToArray();
             }
             return result;
+        }
+
+        /// <summary>
+        /// Error weight of each vertex of <paramref name="target"/>: how much of it can be seen, and more for thin strands.
+        /// Null when the mesh cannot be read.
+        /// </summary>
+        internal static float[]? ComputeWeights(Renderer target, IReadOnlyList<Renderer> layers, LayerGeometryCache cache)
+        {
+            var visibility = ComputeVisibility(target, layers, cache);
+            if (visibility == null) return null;
+            var geometry = cache.Get(target)!;
+            var widths = new NativeArray<float>(geometry.Vertices.Length, Allocator.TempJob);
+            StrandWidths.Compute(geometry.Vertices, geometry.Triangles, WidthRadius, widths);
+            var weights = new float[visibility.Length];
+            for (int i = 0; i < weights.Length; i++)
+            {
+                var thin = ThinExponent > 0f ? Mathf.Clamp(Mathf.Pow(WideStrand / Mathf.Max(widths[i], 1e-6f), ThinExponent), 1f, MaxThinWeight) : 1f;
+                weights[i] = Mathf.Lerp(HiddenWeight, 1f, Mathf.Clamp01(visibility[i] / FullyVisible)) * thin;
+            }
+            widths.Dispose();
+            return weights;
         }
 
         /// <summary>
