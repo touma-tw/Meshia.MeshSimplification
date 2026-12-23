@@ -287,23 +287,23 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ## Changelog
 
-### 4.2.6
+### 4.2.7
 
 **English**
 
-- New option *Preserve Hair Strands* (off by default, for hair meshes only): keeps strand tips and lines, never breaks a visible strand unless the target cannot be reached otherwise, and reduces strands hidden under others first. At half the triangles of a test hair (17,391 → 8,700), 67 of 239 visible tips used to get more than 1 mm shorter; with the option none do.
+- New option *Preserve Hair Strands* (off by default, for hair meshes only): keeps strand tips and the curve of thin strands, never breaks a visible strand unless the target cannot be reached otherwise, and reduces strands hidden under others first. At half the triangles of a test hair (17,391 → 8,700), 67 of 239 visible tips used to get more than 1 mm shorter; with the option none do.
 - With the option on, hair is simplified in the shape its blend shapes display at build time. If you switch hairstyles in game, check each of them.
 - Results of meshes without the option are unchanged.
 
 **繁體中文**
 
-- 新增 *Preserve Hair Strands* 選項(預設關閉,頭髮專用):保住髮尾與髮束線條,除非達不到目標面數,否則看得見的髮束不會斷掉,並優先減去被其他髮束遮住的部分。測試用的頭髮減到一半(17,391 → 8,700 面)時,以往 239 個看得見的髮尾中有 67 個會縮短超過 1 mm,開啟後為 0 個。
+- 新增 *Preserve Hair Strands* 選項(預設關閉,頭髮專用):保住髮尾與細髮束的弧線,除非達不到目標面數,否則看得見的髮束不會斷掉,並優先減去被其他髮束遮住的部分。測試用的頭髮減到一半(17,391 → 8,700 面)時,以往 239 個看得見的髮尾中有 67 個會縮短超過 1 mm,開啟後為 0 個。
 - 開啟後,減面以建置當下 blend shape 顯示的髮型為準。若會在遊戲中切換髮型,請逐一確認。
 - 沒有開啟這個選項的 mesh,減面結果不變。
 
 **日本語**
 
-- 新オプション *Preserve Hair Strands* を追加(既定はオフ、髪のメッシュ専用):毛先と毛束のラインを保ち、目標に届かない場合を除いて見えている毛束を途切れさせず、他の毛束に隠れた部分から先に削減します。テスト用の髪を半分(17,391 → 8,700 三角形)にしたとき、これまでは見えている毛先 239 本のうち 67 本が 1 mm を超えて短くなっていましたが、オンにすると 0 本になりました。
+- 新オプション *Preserve Hair Strands* を追加(既定はオフ、髪のメッシュ専用):毛先と細い毛束のカーブを保ち、目標に届かない場合を除いて見えている毛束を途切れさせず、他の毛束に隠れた部分から先に削減します。テスト用の髪を半分(17,391 → 8,700 三角形)にしたとき、これまでは見えている毛先 239 本のうち 67 本が 1 mm を超えて短くなっていましたが、オンにすると 0 本になりました。
 - オンの場合、ビルド時にブレンドシェイプで表示されている髪型を基準に削減します。ゲーム内で髪型を切り替える場合は、それぞれ確認してください。
 - このオプションを使わないメッシュの削減結果は変わりません。
 
