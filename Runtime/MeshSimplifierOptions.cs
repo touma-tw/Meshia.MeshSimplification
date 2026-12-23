@@ -33,6 +33,7 @@ namespace Touma.MeshSimplification
             UseAttributeAwareError = true,
             UvErrorWeight = 1f,
             PreserveSmallParts = false,
+            PreserveShading = true,
         };
 
         /// <summary>
@@ -134,7 +135,7 @@ namespace Touma.MeshSimplification
         public bool PreserveSmallParts;
 
         /// <summary>
-        /// Keeps the shading: the error of a merge also counts how far the normals of the surface turn, and merged vertices get the
+        /// Keeps the shading (on by default): the error of a merge also counts how far the normals of the surface turn, and merged vertices get the
         /// normal that fits the original surface best. Meant for glossy and metallic parts, whose reflections show every degree;
         /// other smooth meshes such as shoes gain too. See <see cref="NormalQuadric"/>.
         /// </summary>

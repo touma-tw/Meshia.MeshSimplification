@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Touma.MeshSimplification;
 using NUnit.Framework;
@@ -438,6 +439,107 @@ namespace Touma.MeshSimplification.Tests
             var without = Simplify(false);
             var with = Simplify(true);
             Assert.Less(with, without * 0.8f, $"mean normal error {with:F2} deg with, {without:F2} deg without");
+            Object.DestroyImmediate(mesh);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// A glove with protected fingers: they stay untouched while the sleeve can take the reduction, but the sleeve is not used up
+        /// for them when the target is too low.
+        /// </summary>
+        [Test]
+        public void ShouldNotUseUpTheRestForProtectedBones()
+        {
+            const int Sides = 16, Rings = 60, ProtectedRings = 40;
+            const float Radius = 0.04f;
+            var vertices = new List<Vector3>();
+            var weights = new List<BoneWeight>();
+            var triangles = new List<int>();
+            for (int ring = 0; ring < Rings; ring++)
+            {
+                for (int side = 0; side < Sides; side++)
+                {
+                    var angle = side * 2f * Mathf.PI / Sides;
+                    var radius = Radius * (1f + 0.1f * Mathf.Sin(ring * 0.5f));
+                    vertices.Add(new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, ring * 0.005f));
+                    weights.Add(new BoneWeight { boneIndex0 = ring < ProtectedRings ? 0 : 1, weight0 = 1f });
+                }
+            }
+            for (int ring = 0; ring < Rings - 1; ring++)
+            {
+                for (int side = 0; side < Sides; side++)
+                {
+                    int a = ring * Sides + side, b = ring * Sides + (side + 1) % Sides;
+                    triangles.AddRange(new[] { a, b, a + Sides, b, b + Sides, a + Sides });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.boneWeights = weights.ToArray();
+            mesh.bindposes = new[] { Matrix4x4.identity, Matrix4x4.identity };
+            // This assembly does not reference the editor one.
+            var simplify = System.Type.GetType("Touma.MeshSimplification.Editor.EditorMeshSimplifier, Touma.MeshSimplification.Editor").GetMethod("Simplify", new[]
+            {
+                typeof(Mesh), typeof(MeshSimplificationTarget), typeof(MeshSimplifierOptions), typeof(System.Collections.BitArray), typeof(VertexConstraints), typeof(Mesh),
+            });
+
+            (int Triangles, int ProtectedVertices, float SmallestSleeveRadius) Simplify(int target)
+            {
+                Mesh simplifiedMesh = new();
+                simplify.Invoke(null, new object[]
+                {
+                    mesh, new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = target }, MeshSimplifierOptions.Default,
+                    new System.Collections.BitArray(new[] { true, false }), null, simplifiedMesh,
+                });
+                var positions = simplifiedMesh.vertices;
+                var indices = simplifiedMesh.triangles;
+                var newWeights = simplifiedMesh.boneWeights;
+                var smallest = float.MaxValue;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    var center = (positions[indices[i]] + positions[indices[i + 1]] + positions[indices[i + 2]]) / 3f;
+                    if (center.z > ProtectedRings * 0.005f) smallest = Mathf.Min(smallest, new Vector2(center.x, center.y).magnitude);
+                }
+                var result = (indices.Length / 3, newWeights.Count(w => w.boneIndex0 == 0), smallest);
+                Object.DestroyImmediate(simplifiedMesh);
+                return result;
+            }
+
+            var total = triangles.Count / 3;
+            var easy = Simplify(total * 9 / 10);
+            Assert.AreEqual(ProtectedRings * Sides, easy.ProtectedVertices, "protected vertices while the target is easy");
+            var low = Simplify(total / 2);
+            Assert.AreEqual(total / 2, low.Triangles, 12, "triangles with a target below the protected count");
+            Assert.Greater(low.SmallestSleeveRadius, Radius * 0.75f, "sleeve radius");
+            Object.DestroyImmediate(mesh);
+        }
+#endif
+
+        /// <summary>
+        /// Preserve Shading is on by default, so it also meets meshes that have no normals (or no usable ones).
+        /// </summary>
+        [Test]
+        public void ShouldPreserveShadingWithoutNormals([Values] bool zeroNormals)
+        {
+            var sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            var mesh = new Mesh { vertices = sphere.vertices, uv = sphere.uv, triangles = sphere.triangles };
+            if (zeroNormals)
+            {
+                mesh.normals = new Vector3[mesh.vertexCount];
+            }
+            var options = MeshSimplifierOptions.Default;
+            Assert.IsTrue(options.PreserveShading);
+            var count = mesh.triangles.Length / 3 / 2;
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = count }, options, simplifiedMesh);
+            Assert.AreEqual(count, simplifiedMesh.triangles.Length / 3, 2);
+            foreach (var position in simplifiedMesh.vertices)
+            {
+                Assert.AreEqual(sphere.vertices[0].magnitude, position.magnitude, 0.1f);
+            }
+            Object.DestroyImmediate(simplifiedMesh);
             Object.DestroyImmediate(mesh);
         }
 

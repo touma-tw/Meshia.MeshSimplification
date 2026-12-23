@@ -792,7 +792,7 @@ namespace Touma.MeshSimplification
             }
 
             VertexNormalQuadrics.Clear();
-            if (options.PreserveShading)
+            if (options.PreserveShading && meshData.HasVertexAttribute(VertexAttribute.Normal))
             {
                 VertexNormalQuadrics.ResizeUninitialized(vertexCount);
                 var computeNormalQuadrics = new ComputeVertexNormalQuadricsJob

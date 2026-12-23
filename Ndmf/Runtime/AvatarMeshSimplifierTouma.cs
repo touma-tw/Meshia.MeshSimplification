@@ -40,14 +40,15 @@ namespace Touma.MeshSimplification.Ndmf
         void ISerializationCallbackReceiver.OnAfterDeserialize()
         {
             if (settingsVersion >= SavedSettings.CurrentVersion) return;
+            var version = settingsVersion;
             settingsVersion = SavedSettings.CurrentVersion;
             var lines = new List<string>();
             foreach (var entry in Entries)
             {
-                var lost = SavedSettings.Reset(ref entry.Options);
+                var lost = SavedSettings.Update(ref entry.Options, version);
                 if (lost.Length > 0) lines.Add($"{entry.RendererObjectReference?.referencePath?.Split('/')[^1]}: {lost}");
             }
-            settingsResetNotice = string.Join("\n", lines);
+            if (lines.Count > 0) settingsResetNotice = string.Join("\n", lines);
         }
         
         /// <param name="isUploaded">

@@ -28,8 +28,9 @@ namespace Touma.MeshSimplification.Ndmf
         void ISerializationCallbackReceiver.OnAfterDeserialize()
         {
             if (settingsVersion >= SavedSettings.CurrentVersion) return;
+            var lost = SavedSettings.Update(ref options, settingsVersion);
             settingsVersion = SavedSettings.CurrentVersion;
-            settingsResetNotice = SavedSettings.Reset(ref options);
+            if (lost.Length > 0) settingsResetNotice = lost;
         }
 
         void Start() { } // To show enabled checkbox in inspector

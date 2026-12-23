@@ -34,10 +34,7 @@ namespace Touma.MeshSimplification.Editor
         public static void Simplify(Mesh mesh, MeshSimplificationTarget target, MeshSimplifierOptions options, BitArray? preserveBorderEdgesBoneIndices, VertexConstraints? constraints, Mesh destination)
         {
             MeshSimplifier.Simplify(mesh, target, options.ForEditorTools(), preserveBorderEdgesBoneIndices, destination, useMeshUtility: true, constraints);
-            if (MissedTarget(destination, target, constraints))
-            {
-                MeshSimplifier.Simplify(mesh, target, options.ForEditorTools(), preserveBorderEdgesBoneIndices, destination, useMeshUtility: true, WithFallback(constraints!));
-            }
+            Finish(mesh, target, options, preserveBorderEdgesBoneIndices, constraints, destination);
         }
 
         /// <summary>
@@ -49,41 +46,111 @@ namespace Touma.MeshSimplification.Editor
             for (int i = 0; i < parameters.Count; i++)
             {
                 var p = parameters[i];
-                if (i < constraints.Count && MissedTarget(p.Destination, p.Target, constraints[i]))
+                Finish(p.Mesh, p.Target, p.Options, p.PreserveBorderEdgesBoneIndices, i < constraints.Count ? constraints[i] : null, p.Destination);
+            }
+        }
+
+        /// <summary>
+        /// Relaxes the constraints of a simplified mesh that cannot meet its target under them: first the protected bones, then the
+        /// deviation limits. Same steps as <see cref="SimplifyAsync(Mesh, MeshSimplificationTarget, MeshSimplifierOptions, BitArray?, VertexConstraints?, Mesh, CancellationToken)"/>.
+        /// </summary>
+        static void Finish(Mesh mesh, MeshSimplificationTarget target, MeshSimplifierOptions options, BitArray? bones, VertexConstraints? constraints, Mesh destination)
+        {
+            void Run(MeshSimplificationTarget to, BitArray? kept, VertexConstraints? limits, Mesh output)
+                => MeshSimplifier.Simplify(mesh, to, options.ForEditorTools(), kept, output, useMeshUtility: true, limits);
+
+            if (ProtectsBones(mesh, target, bones))
+            {
+                var missed = MissedTarget(destination, target);
+                if (!missed)
                 {
-                    MeshSimplifier.Simplify(p.Mesh, p.Target, p.Options.ForEditorTools(), p.PreserveBorderEdgesBoneIndices, p.Destination, useMeshUtility: true, WithFallback(constraints[i]!));
+                    var probe = new Mesh();
+                    try
+                    {
+                        Run(WithReserve(target), bones, constraints, probe);
+                        missed = MissedTarget(probe, WithReserve(target));
+                    }
+                    finally
+                    {
+                        Object.DestroyImmediate(probe);
+                    }
                 }
+                if (missed)
+                {
+                    bones = null;
+                    Run(target, null, constraints, destination);
+                }
+            }
+            if (constraints?.FallbackMaxDeviation != null && MissedTarget(destination, target))
+            {
+                Run(target, bones, WithFallback(constraints), destination);
             }
         }
 
         public static async Task SimplifyAsync(Mesh mesh, MeshSimplificationTarget target, MeshSimplifierOptions options, BitArray? preserveBorderEdgesBoneIndices, VertexConstraints? constraints, Mesh destination, CancellationToken cancellationToken = default)
         {
-            await MeshSimplifier.SimplifyAsync(mesh, target, options.ForEditorTools(), preserveBorderEdgesBoneIndices, constraints, destination, useMeshUtility: true, cancellationToken: cancellationToken);
-            if (MissedTarget(destination, target, constraints))
+            var bones = preserveBorderEdgesBoneIndices;
+            Task Run(MeshSimplificationTarget to, BitArray? kept, VertexConstraints? limits, Mesh output)
+                => MeshSimplifier.SimplifyAsync(mesh, to, options.ForEditorTools(), kept, limits, output, useMeshUtility: true, cancellationToken: cancellationToken);
+
+            await Run(target, bones, constraints, destination);
+            if (ProtectsBones(mesh, target, bones))
             {
-                await MeshSimplifier.SimplifyAsync(mesh, target, options.ForEditorTools(), preserveBorderEdgesBoneIndices, WithFallback(constraints!), destination, useMeshUtility: true, cancellationToken: cancellationToken);
+                var missed = MissedTarget(destination, target);
+                if (!missed)
+                {
+                    var probe = new Mesh();
+                    try
+                    {
+                        await Run(WithReserve(target), bones, constraints, probe);
+                        missed = MissedTarget(probe, WithReserve(target));
+                    }
+                    finally
+                    {
+                        Object.DestroyImmediate(probe);
+                    }
+                }
+                if (missed)
+                {
+                    bones = null;
+                    await Run(target, null, constraints, destination);
+                }
+            }
+            if (constraints?.FallbackMaxDeviation != null && MissedTarget(destination, target))
+            {
+                await Run(target, bones, WithFallback(constraints), destination);
             }
         }
 
         /// <summary>
-        /// Whether best-effort deviation limits kept the mesh noticeably above an absolute triangle target, so the
-        /// simplification should be redone with <see cref="VertexConstraints.FallbackMaxDeviation"/>.
+        /// Protected bones are given up when the rest of the mesh cannot reach a target this much lower. Right above the lowest count
+        /// it can reach, everything else is already used up: a glove with intact fingers lost its sleeve.
         /// </summary>
-        static bool MissedTarget(Mesh destination, MeshSimplificationTarget target, VertexConstraints? constraints)
+        const float ProtectedBonesReserve = 0.05f;
+
+        static MeshSimplificationTarget WithReserve(MeshSimplificationTarget target)
+            => new() { Kind = target.Kind, Value = target.Value * (1f - ProtectedBonesReserve) };
+
+        /// <summary>Whether bones are kept while the mesh is reduced to an absolute triangle count.</summary>
+        static bool ProtectsBones(Mesh mesh, MeshSimplificationTarget target, BitArray? bones)
+            => bones != null && target.Kind == MeshSimplificationTargetKind.AbsoluteTriangleCount && bones.Cast<bool>().Any(kept => kept) && CountTriangles(mesh) > target.Value;
+
+        /// <summary>Whether best-effort constraints kept the mesh noticeably above an absolute triangle target.</summary>
+        static bool MissedTarget(Mesh destination, MeshSimplificationTarget target)
+            => target.Kind == MeshSimplificationTargetKind.AbsoluteTriangleCount
+                && CountTriangles(destination) > target.Value + Mathf.Max(2f, target.Value * 0.01f);
+
+        static long CountTriangles(Mesh mesh)
         {
-            if (constraints?.FallbackMaxDeviation == null || target.Kind != MeshSimplificationTargetKind.AbsoluteTriangleCount)
-            {
-                return false;
-            }
             long triangles = 0;
-            for (int i = 0; i < destination.subMeshCount; i++)
+            for (int i = 0; i < mesh.subMeshCount; i++)
             {
-                if (destination.GetTopology(i) == MeshTopology.Triangles)
+                if (mesh.GetTopology(i) == MeshTopology.Triangles)
                 {
-                    triangles += destination.GetIndexCount(i) / 3;
+                    triangles += mesh.GetIndexCount(i) / 3;
                 }
             }
-            return triangles > target.Value + Mathf.Max(2f, target.Value * 0.01f);
+            return triangles;
         }
 
         static VertexConstraints WithFallback(VertexConstraints constraints) => new()

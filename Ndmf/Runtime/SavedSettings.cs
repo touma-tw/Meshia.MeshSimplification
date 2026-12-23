@@ -7,7 +7,7 @@ namespace Touma.MeshSimplification.Ndmf
 {
     /// <summary>
     /// Settings saved by older versions keep the target of each mesh and the features this fork added (Preserve Texture Mapping,
-    /// Small Parts, Shading, Hair Strands). The options that come from before them start from the defaults again: they were
+    /// Small Parts, Hair Strands), and Preserve Shading is turned on for all of them. The options that come from before them start from the defaults again: they were
     /// tuned for an older algorithm and work against the current one (Preserve Surface Curvature, Smart Link, constrained
     /// positions), and some are no longer even shown.
     /// </summary>
@@ -16,20 +16,25 @@ namespace Touma.MeshSimplification.Ndmf
         /// <summary>
         /// Written with the components since 4.2.8. Nothing older says which version saved it: a scene that went through 4.2.4 to
         /// 4.2.7 looks the same whether its options were chosen there or years before, so everything without it is reset once.
+        /// Version 1 was written by development builds only, whose Preserve Shading was still off by default.
         /// </summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         /// <summary>
-        /// Resets options saved by an older version. Returns the names of the options that were on and no longer are.
+        /// Updates options saved by <paramref name="version"/>. Returns the names of the options that were on and no longer are.
         /// Safe outside the main thread (called while deserializing).
         /// </summary>
-        public static string Reset(ref MeshSimplifierOptions options)
+        public static string Update(ref MeshSimplifierOptions options, int version)
         {
+            if (version >= 1)
+            {
+                options.PreserveShading = true;
+                return "";
+            }
             var old = options;
             options = MeshSimplifierOptions.Default;
             options.UseAttributeAwareError = old.UseAttributeAwareError;
             options.PreserveSmallParts = old.PreserveSmallParts;
-            options.PreserveShading = old.PreserveShading;
             options.PreserveHairStrands = old.PreserveHairStrands;
 
             var lost = new List<string>();
