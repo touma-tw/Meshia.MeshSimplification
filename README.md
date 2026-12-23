@@ -45,7 +45,7 @@ Rarely needed settings (UV error weight, normal flip threshold, surface curvatur
 
 Left: original mesh. Middle and right: reduced to the same triangle count.
 
-**Preserve Texture Mapping** — Prints, logos and fabric patterns stay in place.
+**Preserve Texture Mapping** — Textures stay in place and the skin does not crack along UV seams.
 
 ![Preserve Texture Mapping](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-texture-mapping.webp)
 
@@ -57,7 +57,7 @@ Left: original mesh. Middle and right: reduced to the same triangle count.
 
 ![Avoid Clipping Between Layers](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/avoid-clipping-between-layers.webp)
 
-**Preserve Shading** — Reflections on glossy and metallic parts stay in place (option off / on).
+**Preserve Shading** — Reflections on glossy and metallic parts keep their place and shape (option off / on).
 
 ![Preserve Shading](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-shading.webp)
 
@@ -168,7 +168,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 左:原始 mesh。中、右:減到相同面數的結果。
 
-**Preserve Texture Mapping** — 印花、商標與布料紋理不會跑位。
+**Preserve Texture Mapping** — 貼圖不會跑位,皮膚也不會沿著 UV 接縫裂開。
 
 ![Preserve Texture Mapping](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-texture-mapping.webp)
 
@@ -180,7 +180,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ![Avoid Clipping Between Layers](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/avoid-clipping-between-layers.webp)
 
-**Preserve Shading** — 有光澤或金屬感部位的反光維持原位(選項關閉/開啟)。
+**Preserve Shading** — 有光澤或金屬感部位的反光維持原本的位置與形狀(選項關閉/開啟)。
 
 ![Preserve Shading](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-shading.webp)
 
@@ -269,7 +269,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 左:元のメッシュ。中央・右:同じ三角形数まで削減した結果。
 
-**Preserve Texture Mapping** — プリント・ロゴ・布の模様がずれません。
+**Preserve Texture Mapping** — テクスチャがずれず、肌が UV の継ぎ目に沿って割れることもありません。
 
 ![Preserve Texture Mapping](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-texture-mapping.webp)
 
@@ -281,7 +281,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 ![Avoid Clipping Between Layers](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/avoid-clipping-between-layers.webp)
 
-**Preserve Shading** — 光沢・金属パーツの反射が元の位置に残ります(オプションのオフ/オン)。
+**Preserve Shading** — 光沢・金属パーツの反射の位置と形を保ちます(オプションのオフ/オン)。
 
 ![Preserve Shading](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-shading.webp)
 
