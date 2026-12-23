@@ -23,13 +23,17 @@ namespace Touma.MeshSimplification
     static class NormalError
     {
         /// <summary>
-        /// Weight of the shading term of a merge (<see cref="MeshSimplifierOptions.PreserveShading"/>): edge length squared
-        /// times the normal deviation (1 - cos) of both vertices from the interpolated normal. Without it, low poly parts
-        /// shaded round by smooth normals (straps, metal trims) look flat to the quadric and lose the vertices that carry
-        /// their highlights. The value is empirical: 1e4 starts to help a gold strap, 1e5 keeps its reflections; applied to
-        /// every mesh it hurts faces and hair, hence an opt-in option.
+        /// Weight of the normal error of a merge (<see cref="MeshSimplifierOptions.PreserveShading"/>, see
+        /// <see cref="NormalQuadric"/>) relative to the squared distance to the original planes.
         /// </summary>
-        public const float Weight = 1e5f;
+        public const float Weight = 3f;
+
+        /// <summary>
+        /// Mean squared difference between a vertex's normal and the original ones around it (0.3 is about 32 degrees) above which a
+        /// merge is only used when the target cannot be reached otherwise. The front and the back of a thin charm would
+        /// otherwise end in one vertex on its rim, whose sideways normal darkens the whole face.
+        /// </summary>
+        internal static float MaxMeanError = 0.3f;
 
         // Development knob (set by the eval server via reflection).
         internal static float DevWeight = Weight;

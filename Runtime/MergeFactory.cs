@@ -13,6 +13,8 @@ namespace Touma.MeshSimplification
         public NativeArray<AttributeErrorQuadric> VertexAttributeErrorQuadrics;
         public NativeArray<float4> VertexTexCoord0Buffer;
         public NativeArray<float4> VertexNormalBuffer;
+        /// <summary>Empty unless shading is preserved.</summary>
+        public NativeArray<NormalQuadric> VertexNormalQuadrics;
         public float NormalErrorWeight;
         /// <summary>See <see cref="HairStrands.MoveSeams"/>.</summary>
         public bool MoveSeams;
@@ -93,8 +95,13 @@ namespace Touma.MeshSimplification
                 {
                     return false;
                 }
-                var lerpFactor = LerpFactor(x, y, position);
-                cost += PoseError(x, y, lerpFactor) + ShadingError(x, y, lerpFactor);
+                cost += PoseError(x, y, LerpFactor(x, y, position)) + ShadingError(x, y, position);
+                if (VertexNormalQuadrics.Length != 0)
+                {
+                    // The position above only suits the shape: staying at an endpoint can be better for the normals.
+                    TryEndpoint(x, y, ref position, ref optimalUv, ref cost);
+                    TryEndpoint(y, x, ref position, ref optimalUv, ref cost);
+                }
                 merge = new VertexMerge
                 {
                     VertexAIndex = x,
@@ -166,6 +173,21 @@ namespace Touma.MeshSimplification
             return true;
         }
 
+        void TryEndpoint(int move, int stay, ref float3 position, ref float2 uv, ref float cost)
+        {
+            if (PreservedVertexPredicator.IsPreserved(move))
+            {
+                return;
+            }
+            var endpointCost = PairCost(move, stay) + CurvatureError(new int2(move, stay));
+            if (endpointCost < cost && !ExceedsDeviationLimit(move, stay, VertexPositionBuffer[stay]))
+            {
+                cost = endpointCost;
+                position = VertexPositionBuffer[stay];
+                uv = VertexTexCoord0Buffer.Length != 0 ? VertexTexCoord0Buffer[stay].xy : float2.zero;
+            }
+        }
+
         /// <summary>
         /// Merges two seam groups that pair up one to one at the position that suits all pairs best, when that is
         /// cheaper than <paramref name="limit"/>.
@@ -235,7 +257,7 @@ namespace Touma.MeshSimplification
                 {
                     cost += (VertexErrorQuadrics[pair.x] + VertexErrorQuadrics[pair.y]).ComputeError(position);
                 }
-                cost += PoseError(pair.x, pair.y, t) + ShadingError(pair.x, pair.y, t);
+                cost += PoseError(pair.x, pair.y, t) + ShadingError(pair.x, pair.y, position);
                 if (ExceedsDeviationLimit(pair.x, pair.y, position))
                 {
                     return false;
@@ -375,27 +397,20 @@ namespace Touma.MeshSimplification
         /// <summary>
         /// Error of collapsing <paramref name="move"/> onto <paramref name="stay"/> at <paramref name="stay"/>'s position and UV.
         /// </summary>
-        readonly float PairCost(int move, int stay) => PairRestCost(move, stay) + PoseError(move, stay, 1f) + ShadingError(move, stay, 1f);
+        readonly float PairCost(int move, int stay) => PairRestCost(move, stay) + PoseError(move, stay, 1f) + ShadingError(move, stay, VertexPositionBuffer[stay]);
 
         /// <summary>
-        /// Shading change of merging <paramref name="a"/> and <paramref name="b"/> with normals interpolated by
-        /// <paramref name="t"/>: edge length squared times how far both normals turn. See <see cref="NormalError"/>.
+        /// Error of the normals when <paramref name="a"/> and <paramref name="b"/> merge at <paramref name="position"/> with the
+        /// normal that fits best there. See <see cref="NormalQuadric"/>.
         /// </summary>
-        readonly float ShadingError(int a, int b, float t)
+        readonly float ShadingError(int a, int b, float3 position)
         {
-            if (NormalErrorWeight <= 0f || VertexNormalBuffer.Length <= math.max(a, b))
+            if (VertexNormalQuadrics.Length == 0)
             {
                 return 0f;
             }
-            var normalA = VertexNormalBuffer[a].xyz;
-            var normalB = VertexNormalBuffer[b].xyz;
-            var merged = math.normalizesafe(math.lerp(normalA, normalB, t));
-            if (math.all(merged == float3.zero))
-            {
-                return 0f;
-            }
-            var turn = (1f - math.dot(merged, normalA)) + (1f - math.dot(merged, normalB));
-            return NormalErrorWeight * math.distancesq(VertexPositionBuffer[a], VertexPositionBuffer[b]) * turn;
+            var quadric = VertexNormalQuadrics[a] + VertexNormalQuadrics[b];
+            return NormalErrorWeight * quadric.ComputeError(position, quadric.BestNormal(position, VertexNormalBuffer[a].xyz));
         }
 
         readonly float PairRestCost(int move, int stay)

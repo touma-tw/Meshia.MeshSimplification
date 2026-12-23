@@ -127,7 +127,7 @@ msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.label"
 msgstr "Preserve Shading"
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.tooltip"
-msgstr "Keeps the reflections and highlights of glossy or metallic parts such as gold straps and trims by also preserving their normals.\nIt costs shape accuracy, so leave it off for faces, bodies, hair and parts carrying small metal hardware (eyelets turn octagonal)."
+msgstr "Keeps the reflections and highlights of glossy or metallic parts such as gold straps and trims in place by also measuring how far the normals turn.\nIt helps other smooth meshes such as shoes too. It makes little difference on many tiny parts (chains, beads)."
 
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveHairStrands.label"
 msgstr "Preserve Hair Strands (for Hair)"

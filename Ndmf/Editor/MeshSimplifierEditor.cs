@@ -20,6 +20,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             VisualElement root = new();
             visualTreeAsset.CloneTree(root);
             root.Bind(serializedObject);
+            root.Insert(0, SettingsResetNotice.Create(serializedObject));
 
             var ndmfNotImportedWarning = root.Q<HelpBox>("NdmfNotImportedWarning");
             DisplayStyle warningDisplayStyle;

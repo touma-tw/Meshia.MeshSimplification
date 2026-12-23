@@ -69,6 +69,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             editorVisualTreeAsset.CloneTree(root);
 
             serializedObject.Update();
+            root.Insert(0, SettingsResetNotice.Create(serializedObject));
             
             root.Bind(serializedObject);
             var attachedToRootWarning = root.Q<HelpBox>("AttachedToRootWarning");

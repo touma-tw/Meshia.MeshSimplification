@@ -88,7 +88,7 @@ namespace ToumaMeshEval
                     result.notes.Add($"{variant.name} {mesh.triangles.Length / 3} {clock.Elapsed.TotalMilliseconds:F0} ms");
                     skinned.sharedMesh = mesh;
                     for (int i = 0; i < weights.Length; i++) skinned.SetBlendShapeWeight(i, weights[i]);
-                    W(w, World(skinned)); W(w, mesh.triangles);
+                    W(w, World(skinned)); W(w, mesh.triangles); W(w, WorldNormals(skinned));
                     Object.DestroyImmediate(mesh);
                 }
             }
@@ -112,6 +112,15 @@ namespace ToumaMeshEval
             return r;
         }
 
+        static Vector3[] WorldNormals(SkinnedMeshRenderer s)
+        {
+            var baked = new Mesh();
+            s.BakeMesh(baked, true);
+            var r = baked.normals.Select(n => (s.transform.rotation * n).normalized).ToArray();
+            Object.DestroyImmediate(baked);
+            return r;
+        }
+
         static void Export(EvalRequest request, EvalResult result, string outDir)
         {
             Animator? animator = null;
@@ -131,7 +140,7 @@ namespace ToumaMeshEval
             var others = all.Where(r => r != target).ToList();
             w.Write(others.Count);
             foreach (var o in others) { W(w, World(o)); W(w, o.sharedMesh.triangles); result.notes.Add(o.name); }
-            W(w, new[] { root.transform.forward, root.transform.up });
+            W(w, new[] { root.transform.forward, root.transform.up }); W(w, WorldNormals(target));
             result.notes.Add($"poses={poses?.Length}");
         }
     }

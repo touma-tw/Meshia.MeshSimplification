@@ -56,6 +56,8 @@ namespace Touma.MeshSimplification
         public NativeArray<ErrorQuadric> VertexPoseQuadrics;
         [ReadOnly]
         public NativeArray<float4> VertexNormalBuffer;
+        [ReadOnly]
+        public NativeArray<NormalQuadric> VertexNormalQuadrics;
         public float NormalErrorWeight;
         public bool MoveSeams;
         public void Execute(int index)
@@ -88,6 +90,7 @@ namespace Touma.MeshSimplification
                 VertexPosePositions = VertexPosePositions,
                 VertexPoseQuadrics = VertexPoseQuadrics,
                 VertexNormalBuffer = VertexNormalBuffer,
+                VertexNormalQuadrics = VertexNormalQuadrics,
                 NormalErrorWeight = NormalErrorWeight,
                 MoveSeams = MoveSeams,
             };

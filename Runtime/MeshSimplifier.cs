@@ -74,6 +74,8 @@ namespace Touma.MeshSimplification
         NativeList<int> PartTriangleCounts;
         /// <summary>Per vertex: whether its strand must stay whole; empty unless <see cref="MeshSimplifierOptions.PreserveHairStrands"/>.</summary>
         NativeList<bool> VertexStrandGuards;
+        /// <summary>Empty unless <see cref="MeshSimplifierOptions.PreserveShading"/>.</summary>
+        NativeList<NormalQuadric> VertexNormalQuadrics;
 
         NativeList<int> VertexVersions;
 
@@ -516,6 +518,7 @@ namespace Touma.MeshSimplification
             VertexPartIds = new(allocator);
             PartTriangleCounts = new(allocator);
             VertexStrandGuards = new(allocator);
+            VertexNormalQuadrics = new(allocator);
 
 
             VertexVersions = new(allocator);
@@ -788,6 +791,22 @@ namespace Touma.MeshSimplification
                 VertexPoseQuadrics.Clear();
             }
 
+            VertexNormalQuadrics.Clear();
+            if (options.PreserveShading)
+            {
+                VertexNormalQuadrics.ResizeUninitialized(vertexCount);
+                var computeNormalQuadrics = new ComputeVertexNormalQuadricsJob
+                {
+                    VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
+                    VertexNormalBuffer = VertexNormalBuffer.AsDeferredJobArray(),
+                    Triangles = Triangles.AsDeferredJobArray(),
+                    VertexContainingTriangles = VertexContainingTriangles,
+                    VertexSeamPartners = VertexSeamPartners,
+                    VertexNormalQuadrics = VertexNormalQuadrics.AsArray(),
+                }.Schedule(vertexCount, 64, stackalloc[] { constructVertexPositionBuffer, constructVertexNormalBuffer, constructTriangles, constructVertexContainingTrianglesAndTriangleDiscardedBits, collectSeamPartners }.CombineDependencies());
+                constructDeviationLimits = JobHandle.CombineDependencies(constructDeviationLimits, computeNormalQuadrics);
+            }
+
             edges.Dispose(stackalloc[] { constructMergePairs, constructVertexIsBorderEdgeBits, constructVertexErrorQuadrics, constructVertexAttributeErrorQuadrics, collectBorderEdges }.CombineDependencies());
             borderEdges.Dispose(stackalloc[] { constructVertexIsBorderEdgeBits, constructVertexErrorQuadrics, constructVertexAttributeErrorQuadrics }.CombineDependencies());
 
@@ -883,8 +902,9 @@ namespace Touma.MeshSimplification
                 SimplificationTarget = target,
                 VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
                 VertexNormalBuffer = VertexNormalBuffer.AsDeferredJobArray(),
-                NormalErrorWeight = Options.PreserveShading ? NormalError.DevWeight : 0f,
-                MoveSeams = Options.PreserveHairStrands && HairStrands.MoveSeams,
+                VertexNormalQuadrics = VertexNormalQuadrics.AsArray(),
+                NormalErrorWeight = NormalError.DevWeight,
+                MoveSeams = (Options.PreserveHairStrands || Options.PreserveShading) && HairStrands.MoveSeams,
                 VertexTangentBuffer = VertexTangentBuffer.AsDeferredJobArray(),
                 VertexColorBuffer = VertexColorBuffer.AsDeferredJobArray(),
                 VertexTexCoord0Buffer = VertexTexCoord0Buffer.AsDeferredJobArray(),
@@ -923,6 +943,7 @@ namespace Touma.MeshSimplification
                 PartTriangleCounts = PartTriangleCounts.AsArray(),
                 SmallPartFloorExponent = MeshSimplifierOptions.SmallPartFloorExponent,
                 VertexStrandGuards = VertexStrandGuards.AsArray(),
+                MaxMeanNormalError = NormalError.MaxMeanError,
             }.Schedule(dependency);
         }
 
@@ -1016,6 +1037,7 @@ namespace Touma.MeshSimplification
                 VertexPartIds.Dispose(inputDeps),
                 PartTriangleCounts.Dispose(inputDeps),
                 VertexStrandGuards.Dispose(inputDeps),
+                VertexNormalQuadrics.Dispose(inputDeps),
                 VertexVersions.Dispose(inputDeps),
                 Triangles.Dispose(inputDeps),
                 TriangleNormals.Dispose(inputDeps),
@@ -1064,6 +1086,7 @@ namespace Touma.MeshSimplification
             VertexPartIds.Dispose();
             PartTriangleCounts.Dispose();
             VertexStrandGuards.Dispose();
+            VertexNormalQuadrics.Dispose();
             VertexVersions.Dispose();
             Triangles.Dispose();
             TriangleNormals.Dispose();
@@ -1504,8 +1527,9 @@ namespace Touma.MeshSimplification
                 VertexPosePositions = VertexPosePositions.AsArray(),
                 VertexPoseQuadrics = VertexPoseQuadrics.AsArray(),
                 VertexNormalBuffer = VertexNormalBuffer.AsDeferredJobArray(),
-                NormalErrorWeight = Options.PreserveShading ? NormalError.DevWeight : 0f,
-                MoveSeams = Options.PreserveHairStrands && HairStrands.MoveSeams,
+                VertexNormalQuadrics = VertexNormalQuadrics.AsArray(),
+                NormalErrorWeight = NormalError.DevWeight,
+                MoveSeams = (Options.PreserveHairStrands || Options.PreserveShading) && HairStrands.MoveSeams,
                 VertexBlendIndicesBuffer = VertexBlendIndicesBuffer.AsDeferredJobArray(),
                 VertexContainingSubMeshIndices = VertexContainingSubMeshIndices.AsDeferredJobArray(),
                 PreserveBorderEdgesBoneIndices = preserveBorderEdgesBoneIndices,

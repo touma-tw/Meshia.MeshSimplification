@@ -49,7 +49,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             EditorGUILayout.Space();
             EditorGUILayout.HelpBox(
                 "This object uses an older Mesh Simplification component. " +
-                "Migrate it to the Touma fork (replaced in place, keeping your settings).",
+                "Migrate it to the Touma fork (replaced in place, keeping your triangle targets; the options start from the defaults).",
                 MessageType.Info);
             if (GUILayout.Button("Migrate to Touma Fork"))
             {
@@ -121,6 +121,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
 
         // ---------- Core ----------
 
+        // Only what the user tuned for each renderer is kept: the target counts, enabled / fixed flags and the protected bones.
+        // The options start from this fork's defaults, as for settings saved by its own older versions (SavedSettings).
         static int MigrateOne(Component old, StringBuilder report, ref int strays)
         {
             var typeName = old.GetType().Name;
@@ -131,7 +133,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 if (dst == null) dst = Undo.AddComponent<MeshSimplifier>(old.gameObject);
                 CopyFields(old, dst, "target", "options");
                 Undo.RecordObject(dst, "Migrate settings");
-                dst.options = RecommendedOptions(dst.options);
+                dst.options = MeshSimplifierOptions.Default;
                 Undo.DestroyObjectImmediate(old); // replace in place
                 report.AppendLine($"  • {Path(dst.gameObject)}  →  Mesh Simplifier");
                 return 1;
@@ -147,7 +149,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 Undo.RecordObject(dst, "Migrate settings");
                 for (var i = 0; i < dst.Entries.Count; i++)
                 {
-                    dst.Entries[i] = dst.Entries[i] with { Options = RecommendedOptions(dst.Entries[i].Options) };
+                    dst.Entries[i] = dst.Entries[i] with { Options = MeshSimplifierOptions.Default };
                 }
                 Undo.DestroyObjectImmediate(old); // replace in place
 
@@ -175,19 +177,6 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             }
 #endif
             return 0;
-        }
-
-        /// <summary>
-        /// Settings carried over keep only what the user tuned for each renderer: the target counts (copied with the
-        /// entries), enabled / fixed flags, Preserve Border Edges and its bones. All other options start from this fork's
-        /// defaults (Preserve Texture Mapping on, the rest off): several old options were measured to be useless or to
-        /// work against the newer features (Smart Link, UV seams, constrained positions), so old values would hurt.
-        /// </summary>
-        static MeshSimplifierOptions RecommendedOptions(MeshSimplifierOptions old)
-        {
-            var options = MeshSimplifierOptions.Default;
-            options.PreserveBorderEdges = old.PreserveBorderEdges;
-            return options;
         }
 
         static void ShowResult(int migrated, int strays, StringBuilder report)

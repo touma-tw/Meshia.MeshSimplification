@@ -360,6 +360,88 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// A smoothly shaded tube with a UV seam: with Preserve Shading the normals follow the original surface better than without, and
+        /// both sides of the seam keep the same normal (no visible shading edge).
+        /// </summary>
+        [Test]
+        public void ShouldPreserveShading()
+        {
+            const int RingCount = 24;
+            const int SideCount = 24;
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            float Radius(float z) => 0.05f + 0.01f * Mathf.Sin(z * 40f);
+            Vector3 NormalAt(Vector3 p) => new Vector3(p.x, p.y, 0f).normalized + new Vector3(0f, 0f, -0.4f * Mathf.Cos(p.z * 40f));
+            for (int ring = 0; ring < RingCount; ring++)
+            {
+                for (int side = 0; side <= SideCount; side++)
+                {
+                    var angle = side % SideCount * 2f * Mathf.PI / SideCount;
+                    var z = ring * 0.01f;
+                    var position = new Vector3(Mathf.Cos(angle) * Radius(z), Mathf.Sin(angle) * Radius(z), z);
+                    vertices.Add(position);
+                    normals.Add(NormalAt(position).normalized);
+                    uvs.Add(new Vector2(side / (float)SideCount, ring / (float)RingCount));
+                }
+            }
+            for (int ring = 0; ring < RingCount - 1; ring++)
+            {
+                for (int side = 0; side < SideCount; side++)
+                {
+                    int a = ring * (SideCount + 1) + side, c = a + SideCount + 1;
+                    triangles.AddRange(new[] { a, a + 1, c, a + 1, c + 1, c });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+
+            float Simplify(bool preserveShading)
+            {
+                var options = MeshSimplifierOptions.Default;
+                options.PreserveShading = preserveShading;
+                Mesh simplifiedMesh = new();
+                MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = triangles.Count / 3 / 4 }, options, simplifiedMesh);
+                Assert.LessOrEqual(simplifiedMesh.triangles.Length / 3, triangles.Count / 3 / 4);
+                var newVertices = simplifiedMesh.vertices;
+                var newNormals = simplifiedMesh.normals;
+                var normalAt = new Dictionary<Vector3, Vector3>();
+                for (int i = 0; i < newVertices.Length; i++)
+                {
+                    if (preserveShading && normalAt.TryGetValue(newVertices[i], out var other))
+                    {
+                        Assert.Greater(Vector3.Dot(other, newNormals[i]), 0.999f);
+                    }
+                    normalAt[newVertices[i]] = newNormals[i];
+                }
+                var newTriangles = simplifiedMesh.triangles;
+                float error = 0f, area = 0f;
+                for (int i = 0; i < newTriangles.Length; i += 3)
+                {
+                    int a = newTriangles[i], b = newTriangles[i + 1], c = newTriangles[i + 2];
+                    var size = Vector3.Cross(newVertices[b] - newVertices[a], newVertices[c] - newVertices[a]).magnitude;
+                    foreach (var w in new[] { new Vector3(1, 1, 1) / 3f, new Vector3(0.6f, 0.2f, 0.2f), new Vector3(0.2f, 0.6f, 0.2f), new Vector3(0.2f, 0.2f, 0.6f) })
+                    {
+                        var position = newVertices[a] * w.x + newVertices[b] * w.y + newVertices[c] * w.z;
+                        var normal = newNormals[a] * w.x + newNormals[b] * w.y + newNormals[c] * w.z;
+                        error += size * Vector3.Angle(normal, NormalAt(position));
+                        area += size;
+                    }
+                }
+                Object.DestroyImmediate(simplifiedMesh);
+                return error / area;
+            }
+            var without = Simplify(false);
+            var with = Simplify(true);
+            Assert.Less(with, without * 0.8f, $"mean normal error {with:F2} deg with, {without:F2} deg without");
+            Object.DestroyImmediate(mesh);
+        }
+
+        /// <summary>
         /// Simplifying in the displayed shape must still give back the base shape: with nothing to reduce, nothing moves.
         /// </summary>
         [Test]

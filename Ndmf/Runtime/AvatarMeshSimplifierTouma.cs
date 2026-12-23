@@ -15,7 +15,7 @@ using Unity.Mathematics;
 namespace Touma.MeshSimplification.Ndmf
 {
     [AddComponentMenu("Mesh Simplification/Avatar Mesh Simplification - Touma Fork")]
-    public class AvatarMeshSimplifierTouma : MonoBehaviour
+    public class AvatarMeshSimplifierTouma : MonoBehaviour, ISerializationCallbackReceiver
 #if ENABLE_VRCHAT_BASE
     , VRC.SDKBase.IEditorOnly
 #endif
@@ -29,6 +29,26 @@ namespace Touma.MeshSimplification.Ndmf
         /// </summary>
         [Tooltip("Keeps more detail where a mesh lies within a few millimeters of another layer, so simplification does not make skin or inner clothes poke through.")]
         public bool AvoidLayerClipping = true;
+
+        /// <summary>See <see cref="SavedSettings.CurrentVersion"/>; 0 when saved by an older version.</summary>
+        [SerializeField, HideInInspector] int settingsVersion;
+        /// <summary>Options that were turned off because an older version had saved them, shown until the user confirms.</summary>
+        [SerializeField, HideInInspector] internal string settingsResetNotice = "";
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() => settingsVersion = SavedSettings.CurrentVersion;
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize()
+        {
+            if (settingsVersion >= SavedSettings.CurrentVersion) return;
+            settingsVersion = SavedSettings.CurrentVersion;
+            var lines = new List<string>();
+            foreach (var entry in Entries)
+            {
+                var lost = SavedSettings.Reset(ref entry.Options);
+                if (lost.Length > 0) lines.Add($"{entry.RendererObjectReference?.referencePath?.Split('/')[^1]}: {lost}");
+            }
+            settingsResetNotice = string.Join("\n", lines);
+        }
         
         /// <param name="isUploaded">
         /// Decides whether a renderer ends up in the uploaded avatar (VRChat counts inactive renderers that a toggle can show,

@@ -35,7 +35,7 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 | **Preserve Texture Mapping** | On | Keeps textures, prints and logos from stretching (UV in the error metric). Recommended for everything. |
 | **Preserve Border Edges** | Off | Locks open edges such as hems, cuffs and cut-outs. Hands and fingers are protected by the per-bone list regardless; accessories such as rings are only kept when this is on. |
 | **Preserve Small Parts** | Off | Keeps small separate parts round: metal eyelets, rings, buttons, rivets. Turn it on for garments with small hardware; it wastes triangles on meshes whose small parts do not matter (teeth inside a face). |
-| **Preserve Shading** | Off | Keeps the reflections of glossy or metallic parts (gold straps, trims) by also preserving their normals; without it even a light reduction can make their highlights wobble. It costs shape accuracy, so leave it off for faces, bodies and hair, and for parts that carry small metal hardware (a leather corset with eyelets: the rings turned octagonal). Helps at mild reductions (about 70–90% kept), not at aggressive ones. |
+| **Preserve Shading** | Off | Keeps the reflections of glossy or metallic parts (gold straps, trims) in place by also measuring how far the normals turn. It helps other smoothly shaded meshes such as shoes and shirts too. On meshes made of many tiny parts (chains, beads) it makes little difference. |
 | **Preserve Hair Strands** | Off | For hair meshes only. Keeps the tips and lines of strands where they are, never breaks a visible strand, and reduces strands hidden under others first, so hair can usually go to about half its triangles. The hair is simplified in the shape its blend shapes display at build time: if you switch hairstyles in game, check each of them. |
 | **Avoid Clipping Between Layers** (cascading component) | On | See above. Very tight garments may keep a few more triangles than requested. |
 
@@ -104,10 +104,12 @@ This fork is an **independent package** (`com.touma.meshia-simplification`) with
 Earlier builds of this fork were distributed under the original `com.ramtype0.meshia.mesh-simplification` id. If you used that build, or the original Meshia, a built-in tool copies your component settings onto this fork's components:
 
 1. **Keep the old package installed** and add `com.touma.meshia-simplification` next to it (they coexist).
-2. Select a GameObject that carries an old component — a **"Migrate to Touma Fork"** button appears at the top of its Inspector; click it. To convert a whole avatar at once, use **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** on the avatar root. Each old component is replaced in place by its new equivalent. The tuned values carry over — each renderer's target, its enabled / fixed flags and *Preserve Border Edges* with its bones, plus the budget and auto adjust; every other option starts from this fork's defaults (*Preserve Texture Mapping* on, the rest off), because several old options work against the newer features.
+2. Select a GameObject that carries an old component — a **"Migrate to Touma Fork"** button appears at the top of its Inspector; click it. To convert a whole avatar at once, use **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** on the avatar root. Each old component is replaced in place by its new equivalent. The tuned values carry over — each renderer's target, its enabled / fixed flags and protected bones, plus the budget and auto adjust; the options start from this fork's defaults (*Preserve Texture Mapping* on, the rest off), because several old options work against the newer features.
 3. When everything looks correct, **uninstall the old package**.
 
 > Migration must run while the old package is still installed — the old components have to be loadable, not shown as "missing script".
+
+**Updating this package from 4.2.7 or earlier** needs no migration. Triangle targets and the features of this fork (*Preserve Texture Mapping*, *Small Parts*, *Shading*, *Hair Strands*) are kept; older options that work against the current algorithm (*Preserve Border Edges*, *Preserve Surface Curvature* and the other advanced ones) go back to their defaults once. The inspector lists what was turned off, so you can turn on again what you need.
 
 ### How to use
 
@@ -158,7 +160,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Preserve Texture Mapping** | 開 | 避免貼圖、印花、logo 被拉扯(把 UV 納入誤差)。建議一律開啟。 |
 | **Preserve Border Edges** | 關 | 鎖住下襬、袖口、挖空處等開放邊緣。手與手指由「依骨骼保護清單」保護,與此選項無關;戒指等飾品只有在開啟此選項時才會保留。 |
 | **Preserve Small Parts** | 關 | 讓金屬雞眼扣、環、鈕扣、鉚釘等小零件保持圓滑。有小金屬配件的衣服再開;小零件不重要的 mesh(例如臉裡的牙齒)會浪費面數。 |
-| **Preserve Shading** | 關 | 一併保留法線,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光;不開時即使只減一點,反光也可能變得歪扭。會犧牲形狀精度,臉、身體、頭髮,以及帶有小金屬配件的部位(例如有雞眼扣的皮革馬甲,開了反而讓金屬環變八角形)請保持關閉。適合輕度減面(保留約 70–90%),大幅減面時幫助不大。 |
+| **Preserve Shading** | 關 | 一併計算法線偏移,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光。對鞋子、襯衫等表面平滑的 mesh 也有幫助;由大量細小零件組成的 mesh(鍊條、串珠)則差別不大。 |
 | **Preserve Hair Strands** | 關 | 頭髮專用。保住髮尾與髮束的線條、不讓看得見的髮束斷掉,並優先減去被其他髮束遮住的部分,頭髮通常可以減到約一半。減面以建置當下 blend shape 顯示的髮型為準;若會在遊戲中切換髮型,請逐一確認。 |
 | **Avoid Clipping Between Layers**(Cascading 元件) | 開 | 見上方說明。非常貼身的衣物可能會比目標多留一些面數。 |
 
@@ -225,10 +227,12 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 本 fork 早期版本是用原版 id `com.ramtype0.meshia.mesh-simplification` 發佈的。如果你用的是那個版本、或原版 Meshia，內建工具可把你的元件設定搬到本 fork 的新元件上：
 
 1. **先保留舊套件**，再把 `com.touma.meshia-simplification` 一起裝上（可並存）。
-2. 選取掛著舊元件的物件——它的 Inspector 最上方會出現 **「Migrate to Touma Fork」** 按鈕，點下去即可。要一次處理整個 avatar，對 avatar 根物件使用 **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)**。每個舊元件都會原地換成對應的新元件。會沿用你調過的數值：每個 renderer 的目標面數、啟用與固定設定、*Preserve Border Edges* 及其保護骨骼，以及總預算與自動分配；其他選項一律從本 fork 的預設值開始(只開 *Preserve Texture Mapping*)，因為部分舊選項會和新功能互相牴觸。
+2. 選取掛著舊元件的物件——它的 Inspector 最上方會出現 **「Migrate to Touma Fork」** 按鈕，點下去即可。要一次處理整個 avatar，對 avatar 根物件使用 **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)**。每個舊元件都會原地換成對應的新元件。會沿用你調過的數值：每個 renderer 的目標面數、啟用與固定設定、保護骨骼，以及總預算與自動分配；選項一律從本 fork 的預設值開始(只開 *Preserve Texture Mapping*)，因為部分舊選項會和新功能互相牴觸。
 3. 確認一切正常後，**移除舊套件**。
 
 > 遷移必須在舊套件仍安裝的狀態下進行——舊元件要能載入，不能是「missing script」。
+
+**從本套件 4.2.7 以前的版本更新**不需要遷移。目標面數與本 fork 的功能(*Preserve Texture Mapping*、*Small Parts*、*Shading*、*Hair Strands*)都會保留;會影響目前演算法的舊選項(*Preserve Border Edges*、*Preserve Surface Curvature* 與其他進階選項)會回到預設值一次。Inspector 會列出被關閉的選項,需要的話可以重新開啟。
 
 ---
 
@@ -259,7 +263,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Preserve Texture Mapping** | オン | テクスチャ・プリント・ロゴの歪みを防ぎます(UVを誤差に含める)。常にオンを推奨。 |
 | **Preserve Border Edges** | オフ | 裾・袖口・切り欠きなどの開いた縁を固定します。手と指はこの設定に関係なくボーン別リストで保護されます。指輪などのアクセサリーは、この設定がオンのときだけ保持されます。 |
 | **Preserve Small Parts** | オフ | 金属のハトメ・リング・ボタン・リベットなど小さなパーツの丸みを保ちます。小さな金具のある衣装で有効にしてください。小さなパーツが重要でないメッシュ(顔の中の歯など)では三角形を無駄にします。 |
-| **Preserve Shading** | オフ | 法線も保持して、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。オフだと少し減らしただけでもハイライトが歪むことがあります。形状の精度を犠牲にするため、顔・体・髪、そして小さな金具の付いたパーツ(ハトメ付きのレザーコルセットではリングが八角形になりました)ではオフのままに。軽い削減(70〜90% 程度残す)で効果があり、大幅な削減では効きません。 |
+| **Preserve Shading** | オフ | 法線のずれも計算に含めて、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。靴やシャツなど滑らかなメッシュにも有効です。細かいパーツが多いメッシュ(チェーン、ビーズ)ではあまり差が出ません。 |
 | **Preserve Hair Strands** | オフ | 髪のメッシュ専用。毛先と毛束のラインを保ち、見えている毛束を途切れさせず、他の毛束に隠れた部分から先に削減するので、髪はたいてい半分ほどまで減らせます。ビルド時にブレンドシェイプで表示されている髪型を基準に削減するため、ゲーム内で髪型を切り替える場合はそれぞれ確認してください。 |
 | **Avoid Clipping Between Layers**(Cascadingコンポーネント) | オン | 上記参照。非常にタイトな衣装では、目標より少し多く三角形が残ることがあります。 |
 
@@ -328,10 +332,12 @@ VCC または ALCOM に **Touma VPM** リポジトリを追加し、パッケー
 本フォークの初期バージョンは、オリジナルの id `com.ramtype0.meshia.mesh-simplification` で配布されていました。その版、またはオリジナルの Meshia を使っていた場合、内蔵ツールがコンポーネントの設定を本フォークのコンポーネントへコピーします。
 
 1. **旧パッケージはそのまま残し**、`com.touma.meshia-simplification` を併せて導入します（共存できます）。
-2. 旧コンポーネントが付いた GameObject を選択すると、Inspector の上部に **「Migrate to Touma Fork」** ボタンが表示されるのでクリックします。アバター全体を一度に変換するには、アバターのルートで **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** を使います。各旧コンポーネントはその場で新コンポーネントに置き換えられます。調整した値——各 renderer の目標三角形数、有効／固定の設定、*Preserve Border Edges* と保護ボーン、全体の予算と自動調整——は引き継がれ、その他のオプションは本フォークの既定値(*Preserve Texture Mapping* のみオン)になります。旧オプションの一部は新しい機能と相性が悪いためです。
+2. 旧コンポーネントが付いた GameObject を選択すると、Inspector の上部に **「Migrate to Touma Fork」** ボタンが表示されるのでクリックします。アバター全体を一度に変換するには、アバターのルートで **Tools ▸ Mesh Simplification - Touma Fork ▸ Migrate old settings (selected hierarchy)** を使います。各旧コンポーネントはその場で新コンポーネントに置き換えられます。調整した値——各 renderer の目標三角形数、有効／固定の設定、保護ボーン、全体の予算と自動調整——は引き継がれ、オプションは本フォークの既定値(*Preserve Texture Mapping* のみオン)になります。旧オプションの一部は新しい機能と相性が悪いためです。
 3. すべて問題なければ、**旧パッケージをアンインストール**します。
 
 > 移行は旧パッケージがインストールされている間に行う必要があります（旧コンポーネントが「missing script」ではなく読み込める状態であること）。
+
+**本パッケージの 4.2.7 以前からの更新**に移行作業は不要です。目標三角形数と本フォークの機能(*Preserve Texture Mapping*・*Small Parts*・*Shading*・*Hair Strands*)は保持され、現在のアルゴリズムと相性の悪い古いオプション(*Preserve Border Edges*・*Preserve Surface Curvature* とその他の詳細設定)は一度だけ既定値に戻ります。オフになったオプションはインスペクターに表示されるので、必要なものはオンにし直してください。
 
 ### 使い方
 
