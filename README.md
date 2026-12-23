@@ -36,6 +36,7 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 | **Preserve Border Edges** | Off | Locks open edges such as hems, cuffs and cut-outs. Hands and fingers are protected by the per-bone list regardless; accessories such as rings are only kept when this is on. |
 | **Preserve Small Parts** | Off | Keeps small separate parts round: metal eyelets, rings, buttons, rivets. Turn it on for garments with small hardware; it wastes triangles on meshes whose small parts do not matter (teeth inside a face). |
 | **Preserve Shading** | Off | Keeps the reflections of glossy or metallic parts (gold straps, trims) by also preserving their normals; without it even a light reduction can make their highlights wobble. It costs shape accuracy, so leave it off for faces, bodies and hair, and for parts that carry small metal hardware (a leather corset with eyelets: the rings turned octagonal). Helps at mild reductions (about 70–90% kept), not at aggressive ones. |
+| **Preserve Hair Strands** | Off | For hair meshes only. Keeps the tips and lines of strands where they are, never breaks a visible strand, and reduces strands hidden under others first, so hair can usually go to about half its triangles. The hair is simplified in the shape its blend shapes display at build time: if you switch hairstyles in game, check each of them. |
 | **Avoid Clipping Between Layers** (cascading component) | On | See above. Very tight garments may keep a few more triangles than requested. |
 
 Rarely needed settings (UV error weight, normal flip threshold, surface curvature, barycentric interpolation, optimal position constraint) are under **Advanced**. *Smart Link* and *Preserve UV Seams* were retired: in tests they tore mouth corners and wasted the budget, and seams are now welded by the simplifier itself. Material boundaries are always preserved.
@@ -45,7 +46,7 @@ Rarely needed settings (UV error weight, normal flip threshold, surface curvatur
 - **Faces:** most creators leave the face unreduced. If you do reduce it, about half the triangles with the defaults keeps expressions intact.
 - **Body:** reducing by more than about 40% (keeping less than ~60%) starts to show.
 - **Clothing:** keep *Preserve Texture Mapping* on. Large garments usually survive 15–35% of their triangles; turn on *Preserve Small Parts* for corsets, belts with eyelets and similar hardware.
-- **Hair:** strands are thin; keep a larger share (about half) than clothing.
+- **Hair:** turn on *Preserve Hair Strands* and keep about half.
 - **Small accessories:** little to gain; round parts turn into polygons quickly.
 
 #### Cascading avatar UI: targets and reachable counts
@@ -134,6 +135,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Preserve Border Edges** | 關 | 鎖住下襬、袖口、挖空處等開放邊緣。手與手指由「依骨骼保護清單」保護,與此選項無關;戒指等飾品只有在開啟此選項時才會保留。 |
 | **Preserve Small Parts** | 關 | 讓金屬雞眼扣、環、鈕扣、鉚釘等小零件保持圓滑。有小金屬配件的衣服再開;小零件不重要的 mesh(例如臉裡的牙齒)會浪費面數。 |
 | **Preserve Shading** | 關 | 一併保留法線,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光;不開時即使只減一點,反光也可能變得歪扭。會犧牲形狀精度,臉、身體、頭髮,以及帶有小金屬配件的部位(例如有雞眼扣的皮革馬甲,開了反而讓金屬環變八角形)請保持關閉。適合輕度減面(保留約 70–90%),大幅減面時幫助不大。 |
+| **Preserve Hair Strands** | 關 | 頭髮專用。保住髮尾與髮束的線條、不讓看得見的髮束斷掉,並優先減去被其他髮束遮住的部分,頭髮通常可以減到約一半。減面以建置當下 blend shape 顯示的髮型為準;若會在遊戲中切換髮型,請逐一確認。 |
 | **Avoid Clipping Between Layers**(Cascading 元件) | 開 | 見上方說明。非常貼身的衣物可能會比目標多留一些面數。 |
 
 較少用到的設定(UV 誤差權重、法線翻轉門檻、表面曲率、重心座標內插、最佳位置限制)收在 **Advanced**。*Smart Link* 與 *Preserve UV Seams* 已停用:實測會撕裂嘴角、浪費面數,而接縫現在由減面器本身焊接。材質邊界一律保留。
@@ -143,7 +145,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **臉**:多數人臉部不減面。若要減,用預設值保留約一半面數,表情仍能維持。
 - **身體**:減超過約 40%(保留不到約 6 成)就會開始看得出來。
 - **衣服**:保持 *Preserve Texture Mapping* 開啟。大件衣服通常保留 15–35% 面數仍可接受;馬甲、有雞眼扣的皮帶等有小配件的衣物請開 *Preserve Small Parts*。
-- **頭髮**:髮束很細,建議保留比衣服高的比例(約一半)。
+- **頭髮**:開啟 *Preserve Hair Strands*,保留約一半。
 - **小配件**:可省的面數少,圓形零件很快就會變成多邊形。
 
 #### Cascading 介面：目標與可達面數
@@ -210,6 +212,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Preserve Border Edges** | オフ | 裾・袖口・切り欠きなどの開いた縁を固定します。手と指はこの設定に関係なくボーン別リストで保護されます。指輪などのアクセサリーは、この設定がオンのときだけ保持されます。 |
 | **Preserve Small Parts** | オフ | 金属のハトメ・リング・ボタン・リベットなど小さなパーツの丸みを保ちます。小さな金具のある衣装で有効にしてください。小さなパーツが重要でないメッシュ(顔の中の歯など)では三角形を無駄にします。 |
 | **Preserve Shading** | オフ | 法線も保持して、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。オフだと少し減らしただけでもハイライトが歪むことがあります。形状の精度を犠牲にするため、顔・体・髪、そして小さな金具の付いたパーツ(ハトメ付きのレザーコルセットではリングが八角形になりました)ではオフのままに。軽い削減(70〜90% 程度残す)で効果があり、大幅な削減では効きません。 |
+| **Preserve Hair Strands** | オフ | 髪のメッシュ専用。毛先と毛束のラインを保ち、見えている毛束を途切れさせず、他の毛束に隠れた部分から先に削減するので、髪はたいてい半分ほどまで減らせます。ビルド時にブレンドシェイプで表示されている髪型を基準に削減するため、ゲーム内で髪型を切り替える場合はそれぞれ確認してください。 |
 | **Avoid Clipping Between Layers**(Cascadingコンポーネント) | オン | 上記参照。非常にタイトな衣装では、目標より少し多く三角形が残ることがあります。 |
 
 あまり使わない設定(UV誤差の重み、法線反転のしきい値、表面曲率、重心座標補間、最適位置の制限)は **Advanced** にあります。*Smart Link* と *Preserve UV Seams* は廃止しました:テストでは口角を裂き、三角形を無駄にしていました。継ぎ目は簡略化処理自体が溶接します。マテリアル境界は常に保持されます。
@@ -219,7 +222,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 - **顔**:多くの人は顔を削減しません。削減する場合も、既定値で約半分を残せば表情は保たれます。
 - **体**:約 40% を超えて削減する(約 6 割未満しか残さない)と目立ち始めます。
 - **衣装**:*Preserve Texture Mapping* はオンのまま。大きな衣装は 15〜35% 程度まで減らせることが多いです。コルセットやハトメ付きベルトなど金具のある衣装は *Preserve Small Parts* をオンに。
-- **髪**:毛束が細いため、衣装より多め(約半分)を残してください。
+- **髪**:*Preserve Hair Strands* をオンにし、約半分を残してください。
 - **小物**:削減できる量が少なく、丸いパーツはすぐ多角形になります。
 
 #### Cascading UI：目標値と到達可能な数
@@ -283,6 +286,26 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 ---
 
 ## Changelog
+
+### 4.2.6
+
+**English**
+
+- New option *Preserve Hair Strands* (off by default, for hair meshes only): keeps strand tips and lines, never breaks a visible strand unless the target cannot be reached otherwise, and reduces strands hidden under others first. At half the triangles of a test hair (17,391 → 8,700), 67 of 239 visible tips used to get more than 1 mm shorter; with the option none do.
+- With the option on, hair is simplified in the shape its blend shapes display at build time. If you switch hairstyles in game, check each of them.
+- Results of meshes without the option are unchanged.
+
+**繁體中文**
+
+- 新增 *Preserve Hair Strands* 選項(預設關閉,頭髮專用):保住髮尾與髮束線條,除非達不到目標面數,否則看得見的髮束不會斷掉,並優先減去被其他髮束遮住的部分。測試用的頭髮減到一半(17,391 → 8,700 面)時,以往 239 個看得見的髮尾中有 67 個會縮短超過 1 mm,開啟後為 0 個。
+- 開啟後,減面以建置當下 blend shape 顯示的髮型為準。若會在遊戲中切換髮型,請逐一確認。
+- 沒有開啟這個選項的 mesh,減面結果不變。
+
+**日本語**
+
+- 新オプション *Preserve Hair Strands* を追加(既定はオフ、髪のメッシュ専用):毛先と毛束のラインを保ち、目標に届かない場合を除いて見えている毛束を途切れさせず、他の毛束に隠れた部分から先に削減します。テスト用の髪を半分(17,391 → 8,700 三角形)にしたとき、これまでは見えている毛先 239 本のうち 67 本が 1 mm を超えて短くなっていましたが、オンにすると 0 本になりました。
+- オンの場合、ビルド時にブレンドシェイプで表示されている髪型を基準に削減します。ゲーム内で髪型を切り替える場合は、それぞれ確認してください。
+- このオプションを使わないメッシュの削減結果は変わりません。
 
 ### 4.2.5
 
