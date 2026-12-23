@@ -154,6 +154,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
                     Weights = layers?.Weights,
                     MaxDeviation = layers?.MaxDeviation,
                     FallbackMaxDeviation = layers?.FallbackMaxDeviation,
+                    CoveredGap = layers?.CoveredGap,
                     PosePositions = poses,
                     SwingingVertices = PoseSampler.GetSwingingVertices(poses),
                 };

@@ -35,6 +35,15 @@ namespace Touma.MeshSimplification
         public const int MaxGroupSize = 32;
     }
 
+    static class CoveredSurface
+    {
+        /// <summary>
+        /// How much of the gap to a layer on top of it (<see cref="VertexConstraints.CoveredGap"/>) a surface may use up in all;
+        /// 0 = not checked.
+        /// </summary>
+        internal static float GapShare = 0.75f;
+    }
+
     static class NormalError
     {
         /// <summary>

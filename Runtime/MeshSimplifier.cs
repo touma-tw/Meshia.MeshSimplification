@@ -59,6 +59,9 @@ namespace Touma.MeshSimplification
         /// <summary>Optional, see <see cref="VertexConstraints.SwingingVertices"/>; owned by the caller, copied at load.</summary>
         internal NativeArray<bool> ExternalSwingingVertices;
         NativeList<bool> VertexSwings;
+        /// <summary>Optional, see <see cref="VertexConstraints.CoveredGap"/>; owned by the caller, copied at load.</summary>
+        internal NativeArray<float> ExternalCoveredGap;
+        NativeList<float> VertexCoveredGap;
         /// <summary>
         /// Optional blend shapes of the mesh, to find the seams of parts collapsed into one point (see <see cref="CollectSeamPartnersJob"/>);
         /// owned by the caller, only read while loading.
@@ -138,6 +141,8 @@ namespace Touma.MeshSimplification
             meshSimplifier.ExternalPosePositions = nativePosePositions;
             var nativeSwinging = constraintsForMesh?.SwingingVertices is { } swingingForMesh ? new NativeArray<bool>(swingingForMesh, allocator) : default;
             meshSimplifier.ExternalSwingingVertices = nativeSwinging;
+            var nativeCoveredGap = constraintsForMesh?.CoveredGap is { } coveredGapForMesh ? new NativeArray<float>(coveredGapForMesh, allocator) : default;
+            meshSimplifier.ExternalCoveredGap = nativeCoveredGap;
             meshSimplifier.ExternalBlendShapes = blendShapes;
             var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
             meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
@@ -156,6 +161,7 @@ namespace Touma.MeshSimplification
             if (nativeMaxDeviation.IsCreated) nativeMaxDeviation.Dispose(load);
             if (nativePosePositions.IsCreated) nativePosePositions.Dispose(load);
             if (nativeSwinging.IsCreated) nativeSwinging.Dispose(load);
+            if (nativeCoveredGap.IsCreated) nativeCoveredGap.Dispose(load);
 
             var simplifiedMeshDataArray = Mesh.AllocateWritableMeshData(1);
             NativeList<BlendShapeData> simplifiedBlendShapes = new(allocator);
@@ -225,6 +231,8 @@ namespace Touma.MeshSimplification
                     meshSimplifier.ExternalPosePositions = nativePosePositions;
                     var nativeSwinging = constraintsForMesh?.SwingingVertices is { } swingingForMesh ? new NativeArray<bool>(swingingForMesh, allocator) : default;
                     meshSimplifier.ExternalSwingingVertices = nativeSwinging;
+                    var nativeCoveredGap = constraintsForMesh?.CoveredGap is { } coveredGapForMesh ? new NativeArray<float>(coveredGapForMesh, allocator) : default;
+                    meshSimplifier.ExternalCoveredGap = nativeCoveredGap;
                     meshSimplifier.ExternalBlendShapes = blendShapes;
                     var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
                     meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
@@ -241,6 +249,7 @@ namespace Touma.MeshSimplification
                     if (nativeMaxDeviation.IsCreated) nativeMaxDeviation.Dispose(load);
                     if (nativePosePositions.IsCreated) nativePosePositions.Dispose(load);
                     if (nativeSwinging.IsCreated) nativeSwinging.Dispose(load);
+                    if (nativeCoveredGap.IsCreated) nativeCoveredGap.Dispose(load);
                     NativeList<BlendShapeData> simplifiedBlendShapes = new(allocator);
                     simplifiedBlendShapesList[i] = simplifiedBlendShapes;
 
@@ -320,6 +329,8 @@ namespace Touma.MeshSimplification
             meshSimplifier.ExternalPosePositions = nativePosePositions;
             var nativeSwinging = constraintsForMesh?.SwingingVertices is { } swingingForMesh ? new NativeArray<bool>(swingingForMesh, allocator) : default;
             meshSimplifier.ExternalSwingingVertices = nativeSwinging;
+            var nativeCoveredGap = constraintsForMesh?.CoveredGap is { } coveredGapForMesh ? new NativeArray<float>(coveredGapForMesh, allocator) : default;
+            meshSimplifier.ExternalCoveredGap = nativeCoveredGap;
             meshSimplifier.ExternalBlendShapes = blendShapes;
             var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
             meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
@@ -338,6 +349,7 @@ namespace Touma.MeshSimplification
             if (nativeMaxDeviation.IsCreated) nativeMaxDeviation.Dispose(load);
             if (nativePosePositions.IsCreated) nativePosePositions.Dispose(load);
             if (nativeSwinging.IsCreated) nativeSwinging.Dispose(load);
+            if (nativeCoveredGap.IsCreated) nativeCoveredGap.Dispose(load);
 
             var simplifiedMeshDataArray = Mesh.AllocateWritableMeshData(1);
             NativeList<BlendShapeData> simplifiedBlendShapes = new(allocator);
@@ -525,6 +537,8 @@ namespace Touma.MeshSimplification
             ExternalPosePositions = default;
             ExternalSwingingVertices = default;
             VertexSwings = new(allocator);
+            ExternalCoveredGap = default;
+            VertexCoveredGap = new(allocator);
             ExternalBlendShapes = default;
             ExternalBlendShapeWeights = default;
             VertexPosePositions = new(allocator);
@@ -814,6 +828,11 @@ namespace Touma.MeshSimplification
                 VertexPoseQuadrics.Clear();
             }
 
+            VertexCoveredGap.Clear();
+            if (ExternalCoveredGap.IsCreated && ExternalCoveredGap.Length == vertexCount)
+            {
+                VertexCoveredGap.AddRange(ExternalCoveredGap);
+            }
             VertexSwings.Clear();
             if (VertexPosePositions.Length != 0 && ExternalSwingingVertices.IsCreated && ExternalSwingingVertices.Length == vertexCount)
             {
@@ -967,6 +986,8 @@ namespace Touma.MeshSimplification
                 SmartLinks = SmartLinks,
                 VertexSeamPartners = VertexSeamPartners,
                 VertexMaxDeviation = VertexMaxDeviation.AsArray(),
+                VertexCoveredGap = VertexCoveredGap.AsArray(),
+                CoveredGapShare = CoveredSurface.GapShare,
                 VertexPlaneCounts = VertexPlaneCounts.AsArray(),
                 VertexPosePositions = VertexPosePositions.AsArray(),
                 VertexPoseQuadrics = VertexPoseQuadrics.AsArray(),
@@ -1065,6 +1086,7 @@ namespace Touma.MeshSimplification
                 VertexPosePositions.Dispose(inputDeps),
                 VertexPoseQuadrics.Dispose(inputDeps),
                 VertexSwings.Dispose(inputDeps),
+                VertexCoveredGap.Dispose(inputDeps),
                 VertexPartIds.Dispose(inputDeps),
                 PartTriangleCounts.Dispose(inputDeps),
                 VertexStrandGuards.Dispose(inputDeps),
@@ -1115,6 +1137,7 @@ namespace Touma.MeshSimplification
             VertexPosePositions.Dispose();
             VertexPoseQuadrics.Dispose();
             VertexSwings.Dispose();
+            VertexCoveredGap.Dispose();
             VertexPartIds.Dispose();
             PartTriangleCounts.Dispose();
             VertexStrandGuards.Dispose();

@@ -327,6 +327,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
         [ReadOnly] public TriangleTree Tree;
         /// <summary>Only triangles whose normal and the vertex normal have a dot product below <see cref="BackFaceDot"/> count.</summary>
         public bool BackFacesOnly;
+        /// <summary>Only triangles that cover the vertex count: they face the same way, and the vertex is behind them.</summary>
+        public bool CoveringOnly;
         public float BackFaceDot;
         /// <summary>Squared distance at which the search may stop: anything closer gives the same limit.</summary>
         public float CloseEnough;
@@ -356,6 +358,10 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                         if (BackFacesOnly && Vector3.Dot(t.Normal, pointNormal) >= BackFaceDot)
                         {
                             continue; // the vertex's own sheet, not a surface behind it
+                        }
+                        if (CoveringOnly && (Vector3.Dot(t.Normal, pointNormal) < 0.5f || Vector3.Dot(t.Normal, point - t.A) > 0f))
+                        {
+                            continue;
                         }
                         best = Mathf.Min(best, (ClosestPointOnTriangle(point, t.A, t.B, t.C) - point).sqrMagnitude);
                     }

@@ -22,6 +22,13 @@ namespace Touma.MeshSimplification
         public float[]? MaxDeviation;
 
         /// <summary>
+        /// Distance of each vertex to a layer lying on top of it (skin under stockings), in mesh units (<see cref="float.MaxValue"/> =
+        /// uncovered). Unlike <see cref="MaxDeviation"/>, which bounds an average, the surface is kept from coming through anywhere.
+        /// Dropped first when an absolute triangle target cannot be reached (editor entry points only). May be null.
+        /// </summary>
+        public float[]? CoveredGap;
+
+        /// <summary>
         /// Looser deviation limits used instead of <see cref="MaxDeviation"/> when the mesh cannot reach an absolute triangle
         /// target under them (editor entry points only): the target wins over best-effort limits. May be null (no retry).
         /// </summary>

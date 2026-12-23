@@ -544,6 +544,63 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// Skin with shallow folds under a layer close above it: no point of the simplified surface may use up the gap, although the
+        /// average deviation around each vertex stays small.
+        /// </summary>
+        [Test]
+        public void ShouldStayUnderCoveringLayer()
+        {
+            const int Size = 40;
+            const float Step = 0.005f, Gap = 0.0002f;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            float Height(float x, float z) => 0.0006f * Mathf.Sin(x * 90f) * Mathf.Cos(z * 70f);
+            for (int x = 0; x <= Size; x++)
+            {
+                for (int z = 0; z <= Size; z++) vertices.Add(new Vector3(x * Step, Height(x * Step, z * Step), z * Step));
+            }
+            for (int x = 0; x < Size; x++)
+            {
+                for (int z = 0; z < Size; z++)
+                {
+                    int a = x * (Size + 1) + z, b = a + Size + 1;
+                    triangles.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            var gaps = new float[vertices.Count];
+            System.Array.Fill(gaps, Gap);
+
+            float LargestRise(float[] coveredGap)
+            {
+                Mesh simplifiedMesh = new();
+                MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = triangles.Count / 3 / 12 }, MeshSimplifierOptions.Default, null, simplifiedMesh, false, new VertexConstraints { CoveredGap = coveredGap });
+                var positions = simplifiedMesh.vertices;
+                var indices = simplifiedMesh.triangles;
+                var largest = 0f;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    for (int u = 0; u <= 6; u++)
+                    {
+                        for (int v = 0; u + v <= 6; v++)
+                        {
+                            var p = (positions[indices[i]] * u + positions[indices[i + 1]] * v + positions[indices[i + 2]] * (6 - u - v)) / 6f;
+                            largest = Mathf.Max(largest, p.y - Height(p.x, p.z));
+                        }
+                    }
+                }
+                Object.DestroyImmediate(simplifiedMesh);
+                return largest;
+            }
+            Assert.Greater(LargestRise(null), Gap, "the surface comes through without the check, or this test shows nothing");
+            Assert.Less(LargestRise(gaps), Gap);
+            Object.DestroyImmediate(mesh);
+        }
+
+        /// <summary>
         /// A faceted gem: every triangle has its own vertices, so many surfaces meet at each corner. It has to be reducible,
         /// without cracks and without losing its volume.
         /// </summary>

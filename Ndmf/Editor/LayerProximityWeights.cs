@@ -76,10 +76,11 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             var count = targetGeometry.Vertices.Length;
             var squaredOwn = new NativeArray<float>(count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             var squaredOthers = new NativeArray<float>(count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var squaredCovering = new NativeArray<float>(count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             var squaredSearch = SearchDistance * SearchDistance;
             for (int i = 0; i < count; i++)
             {
-                squaredOwn[i] = squaredOthers[i] = squaredSearch;
+                squaredOwn[i] = squaredOthers[i] = squaredCovering[i] = squaredSearch;
             }
             var dependency = new NearestSurfaceJob
             {
@@ -93,6 +94,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 SquaredDistances = squaredOwn,
             }.Schedule(count, 64, targetGeometry.Build);
             JobHandle othersDependency = default;
+            JobHandle coveringDependency = default;
+            var hasNormals = targetGeometry.Normals.Length == count;
             foreach (var geometry in others)
             {
                 othersDependency = new NearestSurfaceJob
@@ -103,17 +106,31 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                     CloseEnough = CloseEnough(GapRatio),
                     SquaredDistances = squaredOthers,
                 }.Schedule(count, 64, JobHandle.CombineDependencies(othersDependency, geometry.Build, targetGeometry.Build));
+                if (!hasNormals) continue;
+                coveringDependency = new NearestSurfaceJob
+                {
+                    Vertices = targetGeometry.Vertices,
+                    Normals = targetGeometry.Normals,
+                    HasNormals = true,
+                    Tree = geometry.Tree,
+                    CoveringOnly = true,
+                    SquaredDistances = squaredCovering,
+                }.Schedule(count, 64, JobHandle.CombineDependencies(coveringDependency, geometry.Build, targetGeometry.Build));
             }
-            JobHandle.CombineDependencies(dependency, othersDependency).Complete();
+            JobHandle.CombineDependencies(dependency, othersDependency, coveringDependency).Complete();
 
             var maxDeviation = new float[count];
             var othersOnly = new float[count];
+            var coveredGap = new float[count];
+            var anyCovered = false;
             var any = false;
             var anyOwn = false;
             for (int i = 0; i < count; i++)
             {
                 var best = squaredOthers[i];
                 var bestOwn = squaredOwn[i];
+                coveredGap[i] = squaredCovering[i] < squaredSearch ? Mathf.Sqrt(squaredCovering[i]) * worldToLocal : float.MaxValue;
+                anyCovered |= squaredCovering[i] < squaredSearch;
                 if (best < squaredSearch || bestOwn < squaredSearch)
                 {
                     var othersLimit = best < squaredSearch ? Mathf.Max(Mathf.Sqrt(best) * GapRatio, MinimumDeviation) * worldToLocal : float.MaxValue;
@@ -131,9 +148,10 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             }
             squaredOwn.Dispose();
             squaredOthers.Dispose();
+            squaredCovering.Dispose();
             // The own back-surface limits are best effort: double-sided hair cards are back to back everywhere and could
             // never reach their target under them, so the editor simplifier retries with the other layers' limits only.
-            return any ? new VertexConstraints { MaxDeviation = maxDeviation, FallbackMaxDeviation = anyOwn ? othersOnly : null } : null;
+            return any ? new VertexConstraints { MaxDeviation = maxDeviation, FallbackMaxDeviation = anyOwn ? othersOnly : null, CoveredGap = anyCovered ? coveredGap : null } : null;
         }
 
         /// <summary>Squared gap under which the deviation limit is <see cref="MinimumDeviation"/> anyway: no need to look closer.</summary>

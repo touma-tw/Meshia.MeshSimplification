@@ -77,10 +77,11 @@ namespace ToumaMeshEval
                     if (constraints != null && parts.Length > 4 && parts[4].Contains("nolimit")) constraints.MaxDeviation = constraints.FallbackMaxDeviation = null;
                     if (constraints != null && parts.Length > 4 && parts[4].Contains("nopose")) constraints.PosePositions = null;
                     if (constraints?.MaxDeviation is { } limits) result.notes.Add($"limits {renderer!.name}: {limits.Count(l => l < float.MaxValue)} of {limits.Length} limited, median {limits.OrderBy(l => l).ElementAt(limits.Length / 2)}");
+                    var remaining = (Mesh?)Call("AaoMeshRemoval", "CreateRemainingMesh", renderer, renderer!.sharedMesh) ?? renderer!.sharedMesh;
                     var output = new Mesh();
-                    Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(renderer!.sharedMesh, new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = (int)(entry.TargetTriangleCount * scale) }, options, null, constraints, output);
-                    meshes.Add((map[renderer.transform].GetComponent<SkinnedMeshRenderer>(), renderer.sharedMesh, output));
-                    result.notes.Add($"{renderer.name} {renderer.sharedMesh.triangles.Length / 3} -> {output.triangles.Length / 3}");
+                    Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(remaining, new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = (int)(entry.TargetTriangleCount * scale) }, options, null, constraints, output);
+                    meshes.Add((map[renderer.transform].GetComponent<SkinnedMeshRenderer>(), remaining, output));
+                    result.notes.Add($"{renderer.name} {remaining.triangles.Length / 3} -> {output.triangles.Length / 3}");
                 }
                 void Write(string state)
                 {

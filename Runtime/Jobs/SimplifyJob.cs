@@ -68,6 +68,12 @@ namespace Touma.MeshSimplification
         public NativeParallelMultiHashMap<int, int> VertexSeamPartners;
         public NativeArray<float> VertexMaxDeviation;
         public NativeArray<int> VertexPlaneCounts;
+        /// <summary>See <see cref="VertexConstraints.CoveredGap"/>; empty when unused.</summary>
+        public NativeArray<float> VertexCoveredGap;
+        /// <summary>See <see cref="CoveredSurface.GapShare"/>.</summary>
+        public float CoveredGapShare;
+        /// <summary>Per vertex: how far the surface around it has moved already (see <see cref="TryGetDrift"/>).</summary>
+        UnsafeList<float> VertexDrift;
         public NativeArray<float3> VertexPosePositions;
         public NativeArray<ErrorQuadric> VertexPoseQuadrics;
         /// <summary>Per vertex small part id, or -1; empty when small parts are not preserved.</summary>
@@ -149,6 +155,11 @@ namespace Touma.MeshSimplification
 
         public void Execute()
         {
+            if (VertexCoveredGap.Length != 0 && CoveredGapShare > 0f)
+            {
+                VertexDrift = new UnsafeList<float>(VertexPositionBuffer.Length, Allocator.Temp);
+                VertexDrift.Resize(VertexPositionBuffer.Length, NativeArrayOptions.ClearMemory);
+            }
             VertexCount = DiscardedVertex.Length - DiscardedVertex.CountBits(0, DiscardedVertex.Length);
             TriangleCount = DiscardedTriangle.Length - DiscardedTriangle.CountBits(0, DiscardedTriangle.Length);
             switch (SimplificationTarget.Kind)
@@ -476,7 +487,149 @@ namespace Touma.MeshSimplification
             {
                 return false;
             }
+            return !LeavesSurface(merge);
+        }
+
+        /// <summary>
+        /// Whether the surface moves too far under another layer. The deviation limit alone bounds the average over all planes around a
+        /// vertex, in which a single fold hides: skin came through stockings that lie a twentieth of a millimeter above it.
+        /// </summary>
+        readonly bool LeavesSurface(VertexMerge merge) => VertexDrift.IsCreated && !TryGetDrift(merge, out _);
+
+        /// <summary>
+        /// How far the surface around a merge is from the original one afterwards, at the vertices that move and the middle of their
+        /// edges, including what earlier merges there have moved it. False when that uses up too much of the gap to the layer.
+        /// </summary>
+        readonly bool TryGetDrift(VertexMerge merge, out float drift)
+        {
+            var a = merge.VertexAIndex;
+            var b = merge.VertexBIndex;
+            drift = math.max(VertexDrift[a], VertexDrift[b]);
+            var gap = math.min(VertexCoveredGap[a], VertexCoveredGap[b]);
+            return gap >= float.MaxValue
+                || (TryAddDrift(b, gap, merge, ref drift) && ((merge.Flags & VertexMergeFlags.KeepA) != 0 || TryAddDrift(a, gap, merge, ref drift)));
+        }
+
+        readonly bool TryAddDrift(int vertex, float gap, VertexMerge merge, ref float drift)
+        {
+            var from = VertexPositionBuffer[vertex];
+            if (!TryAddDrift(from, VertexDrift[vertex], gap, merge, ref drift))
+            {
+                return false;
+            }
+            if (!TryAddDriftOfEdges(vertex, from, gap, merge, ref drift))
+            {
+                return false;
+            }
+            // The other side of a seam moves along.
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(vertex))
+            {
+                if (!TryAddDriftOfEdges(partner, from, gap, merge, ref drift))
+                {
+                    return false;
+                }
+            }
             return true;
+        }
+
+        readonly bool TryAddDriftOfEdges(int vertex, float3 from, float gap, VertexMerge merge, ref float drift)
+        {
+            foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
+            {
+                var triangle = Triangles[triangleIndex];
+                for (int i = 0; i < 3; i++)
+                {
+                    var other = triangle[i];
+                    // The other end may lie much closer to the layer.
+                    if (other != vertex && !TryAddDrift((from + VertexPositionBuffer[other]) * 0.5f, math.max(VertexDrift[vertex], VertexDrift[other]), math.min(gap, VertexCoveredGap[other]), merge, ref drift))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        readonly bool TryAddDrift(float3 point, float before, float gap, VertexMerge merge, ref float drift)
+        {
+            var after = before + math.sqrt(DistanceToMergedSurface(point, merge.VertexAIndex, merge.VertexBIndex, merge.Position));
+            drift = math.max(drift, after);
+            return after <= gap * CoveredGapShare;
+        }
+
+        /// <summary>
+        /// Squared distance of a point to the triangles around <paramref name="a"/> and <paramref name="b"/> (and their seam partners)
+        /// after both have moved to <paramref name="position"/>.
+        /// </summary>
+        readonly float DistanceToMergedSurface(float3 point, int a, int b, float3 position)
+        {
+            var best = float.MaxValue;
+            for (int side = 0; side < 2; side++)
+            {
+                var first = side == 0 ? a : b;
+                best = math.min(best, DistanceToTrianglesAround(first, point, a, b, position));
+                foreach (var partner in VertexSeamPartners.GetValuesForKey(first))
+                {
+                    best = math.min(best, DistanceToTrianglesAround(partner, point, a, b, position));
+                }
+            }
+            return best;
+        }
+
+        readonly float DistanceToTrianglesAround(int vertex, float3 point, int a, int b, float3 position)
+        {
+            var nearest = float.MaxValue;
+            foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
+            {
+                var triangle = Triangles[triangleIndex];
+                var moved = 0;
+                var corners = new float3x3();
+                for (int i = 0; i < 3; i++)
+                {
+                    var corner = VertexPositionBuffer[triangle[i]];
+                    // Seam partners are at exactly the same position.
+                    if (math.all(corner == VertexPositionBuffer[a]) || math.all(corner == VertexPositionBuffer[b]))
+                    {
+                        corner = position;
+                        moved++;
+                    }
+                    corners[i] = corner;
+                }
+                // Triangles along the edge vanish.
+                if (moved == 1)
+                {
+                    nearest = math.min(nearest, PointTriangleDistanceSq(point, corners.c0, corners.c1, corners.c2));
+                }
+            }
+            return nearest;
+        }
+
+        static float PointTriangleDistanceSq(float3 p, float3 a, float3 b, float3 c)
+        {
+            var ab = b - a;
+            var ac = c - a;
+            var normal = math.cross(ab, ac);
+            var ap = p - a;
+            var lengthSq = math.lengthsq(normal);
+            if (lengthSq > 0f)
+            {
+                var v = math.dot(math.cross(ap, ac), normal) / lengthSq;
+                var w = math.dot(math.cross(ab, ap), normal) / lengthSq;
+                if (v >= 0f && w >= 0f && v + w <= 1f)
+                {
+                    var height = math.dot(ap, normal);
+                    return height * height / lengthSq;
+                }
+            }
+            return math.min(PointSegmentDistanceSq(p, a, b), math.min(PointSegmentDistanceSq(p, b, c), PointSegmentDistanceSq(p, c, a)));
+        }
+
+        static float PointSegmentDistanceSq(float3 p, float3 a, float3 b)
+        {
+            var ab = b - a;
+            var lengthSq = math.lengthsq(ab);
+            var t = lengthSq > 0f ? math.saturate(math.dot(p - a, ab) / lengthSq) : 0f;
+            return math.distancesq(p, a + ab * t);
         }
 
         private readonly bool HasValidVersion(VertexMerge merge)
@@ -632,6 +785,30 @@ namespace Touma.MeshSimplification
 
         }
         public void ApplyMerge(VertexMerge merge)
+        {
+            if (!VertexDrift.IsCreated)
+            {
+                ApplySmoothMerge(merge);
+                return;
+            }
+            TryGetDrift(merge, out var drift);
+            var versionBefore = VertexVersions[merge.VertexBIndex];
+            ApplySmoothMerge(merge);
+            if (VertexVersions[merge.VertexBIndex] == versionBefore)
+            {
+                return; // a partner could not follow
+            }
+            var gap = math.min(VertexCoveredGap[merge.VertexAIndex], VertexCoveredGap[merge.VertexBIndex]);
+            VertexDrift[merge.VertexAIndex] = drift;
+            VertexCoveredGap[merge.VertexAIndex] = gap;
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(merge.VertexAIndex))
+            {
+                VertexDrift[partner] = math.max(VertexDrift[partner], drift);
+                VertexCoveredGap[partner] = math.min(VertexCoveredGap[partner], gap);
+            }
+        }
+
+        void ApplySmoothMerge(VertexMerge merge)
         {
             if (VertexNormalQuadrics.Length == 0)
             {

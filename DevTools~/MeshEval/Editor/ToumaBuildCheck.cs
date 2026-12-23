@@ -46,6 +46,7 @@ namespace ToumaMeshEval
             harmony.Patch(simplify, prefix: new HarmonyMethod(typeof(ToumaBuildCheck).GetMethod(nameof(Before), BindingFlags.Static | BindingFlags.NonPublic)),
                 postfix: new HarmonyMethod(typeof(ToumaBuildCheck).GetMethod(nameof(After), BindingFlags.Static | BindingFlags.NonPublic)));
             Seen.Clear();
+            ToumaPreviewCapture.Names = (request.renderer ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             var source = Object.FindObjectsOfType<AvatarMeshSimplifierTouma>().First().GetComponentInParent<Animator>().gameObject;
             clone = Object.Instantiate(source);
             clone.name = source.name + "(Clone)";
@@ -137,8 +138,9 @@ namespace ToumaMeshEval
             return count;
         }
 
-        static void Before()
+        static void Before(IReadOnlyList<(Mesh Mesh, MeshSimplificationTarget Target, MeshSimplifierOptions Options, BitArray? Bones, Mesh Destination)> __0, IReadOnlyList<VertexConstraints?> __1)
         {
+            ToumaPreviewCapture.Capture(clone!, __0, __1);
             var entries = clone!.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true).SelectMany(c => c.Entries.Select(e => e.RendererObjectReference.Get(c))).ToHashSet();
             foreach (var renderer in clone.GetComponentsInChildren<Renderer>(true))
             {
