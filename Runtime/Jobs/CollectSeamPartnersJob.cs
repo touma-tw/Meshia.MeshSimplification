@@ -26,14 +26,13 @@ namespace Touma.MeshSimplification
         /// Weight of the normal error of a merge (<see cref="MeshSimplifierOptions.PreserveShading"/>, see
         /// <see cref="NormalQuadric"/>) relative to the squared distance to the original planes.
         /// </summary>
-        public const float Weight = 3f;
+        public const float Weight = 0.5f;
 
         /// <summary>
-        /// Mean squared difference between a vertex's normal and the original ones around it (0.3 is about 32 degrees) above which a
-        /// merge is only used when the target cannot be reached otherwise. The front and the back of a thin charm would
-        /// otherwise end in one vertex on its rim, whose sideways normal darkens the whole face.
+        /// Used instead of <see cref="BorderConstraint.Weight"/> while shading is preserved. The normals say nothing about the outline of a
+        /// flat part, so with the usual weight thin charms lose their shape for the reflections of the parts around them.
         /// </summary>
-        internal static float MaxMeanError = 0.3f;
+        internal static double BorderWeight = 40.0;
 
         // Development knob (set by the eval server via reflection).
         internal static float DevWeight = Weight;

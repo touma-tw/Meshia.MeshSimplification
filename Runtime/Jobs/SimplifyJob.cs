@@ -118,8 +118,6 @@ namespace Touma.MeshSimplification
 
         /// <summary>See <see cref="NormalError"/>.</summary>
         public float NormalErrorWeight;
-        /// <summary>See <see cref="NormalError.MaxMeanError"/>.</summary>
-        public float MaxMeanNormalError;
         /// <summary>Empty unless shading is preserved.</summary>
         public NativeArray<NormalQuadric> VertexNormalQuadrics;
         /// <summary>See <see cref="HairStrands.MoveSeams"/>.</summary>
@@ -251,8 +249,7 @@ namespace Touma.MeshSimplification
             var floors = CreatePartFloors(targetTriangleCount);
             var partFloorsActive = floors.IsCreated;
             var guardStrands = VertexStrandGuards.Length != 0;
-            var guardNormals = VertexNormalQuadrics.Length != 0;
-            var deferred = new NativeList<VertexMerge>(partFloorsActive || guardStrands || guardNormals ? 1024 : 0, Allocator.Temp);
+            var deferred = new NativeList<VertexMerge>(partFloorsActive || guardStrands ? 1024 : 0, Allocator.Temp);
             while (targetTriangleCount < TriangleCount && VertexMerges.TryDequeue(out var merge))
             {
                 if (!IsValidMerge(merge))
@@ -264,7 +261,7 @@ namespace Touma.MeshSimplification
                     deferred.Add(merge);
                     continue;
                 }
-                if ((guardStrands && WouldBreakStrand(merge.VertexAIndex, merge.VertexBIndex)) || (guardNormals && WouldTurnNormals(merge)))
+                if (guardStrands && WouldBreakStrand(merge.VertexAIndex, merge.VertexBIndex))
                 {
                     deferred.Add(merge);
                     continue;
@@ -334,37 +331,6 @@ namespace Touma.MeshSimplification
         {
             var part = VertexPartIds[vertex];
             return part >= 0 && PartTriangleCounts[part] <= floors[part];
-        }
-
-        /// <summary>
-        /// Whether the merged vertex, or a seam partner merged along with it, cannot have a normal close to the original ones.
-        /// </summary>
-        readonly bool WouldTurnNormals(VertexMerge merge)
-        {
-            if (TurnsNormal(merge.VertexAIndex, merge.VertexBIndex, merge.Position))
-            {
-                return true;
-            }
-            if ((merge.Flags & VertexMergeFlags.SeamGroup) == 0)
-            {
-                return false;
-            }
-            var mergeFactory = MergeFactory;
-            foreach (var partner in VertexSeamPartners.GetValuesForKey(merge.VertexBIndex))
-            {
-                var target = partner == merge.VertexAIndex ? -1 : mergeFactory.FindAdjacentInGroup(partner, merge.VertexAIndex);
-                if (target >= 0 && TurnsNormal(target, partner, merge.Position))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        readonly bool TurnsNormal(int a, int b, float3 position)
-        {
-            var quadric = VertexNormalQuadrics[a] + VertexNormalQuadrics[b];
-            return quadric.ComputeError(position, quadric.BestNormal(position, VertexNormalBuffer[a].xyz)) > MaxMeanNormalError * quadric.Area;
         }
 
         /// <summary>

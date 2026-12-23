@@ -442,6 +442,104 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// A thin star shaped charm between shiny rings: the notches of the star must not be filled to keep the normals of the rings.
+        /// </summary>
+        [Test]
+        public void ShouldKeepOutlineWhilePreservingShading()
+        {
+            const int RingCount = 24, RingSegments = 7, TubeSides = 3;
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            void Add(Vector3 position, Vector3 normal)
+            {
+                vertices.Add(position);
+                normals.Add(normal.normalized);
+                uvs.Add(new Vector2(position.x, position.y) * 10f);
+            }
+
+            Vector3 Outline(int i, float z)
+            {
+                var angle = i * Mathf.PI / 5f;
+                var radius = i % 2 == 0 ? 0.0058f : 0.0028f;
+                return new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, z);
+            }
+            Add(new Vector3(0f, 0f, 0.0009f), Vector3.forward);
+            for (int i = 0; i < 10; i++)
+            {
+                Add(Outline(i, 0f), Outline(i, 0f) + new Vector3(0f, 0f, 0.01f));
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                triangles.AddRange(new[] { 0, 1 + i, 1 + (i + 1) % 10 });
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                Add(Outline(i, 0f), Outline(i, 0f));
+                Add(Outline(i, -0.00015f), Outline(i, 0f));
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                int a = 11 + i * 2, b = 11 + (i + 1) % 10 * 2;
+                triangles.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
+            }
+            for (int ring = 0; ring < RingCount; ring++)
+            {
+                var start = vertices.Count;
+                for (int segment = 0; segment < RingSegments; segment++)
+                {
+                    var angle = segment * 2f * Mathf.PI / RingSegments;
+                    var outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+                    for (int side = 0; side < TubeSides; side++)
+                    {
+                        var tubeAngle = side * 2f * Mathf.PI / TubeSides;
+                        var normal = outward * Mathf.Cos(tubeAngle) + Vector3.forward * Mathf.Sin(tubeAngle);
+                        Add(new Vector3(0.02f + ring * 0.01f, 0f, 0f) + outward * 0.003f + normal * 0.0004f, normal);
+                    }
+                }
+                for (int segment = 0; segment < RingSegments; segment++)
+                {
+                    for (int side = 0; side < TubeSides; side++)
+                    {
+                        int a = start + segment * TubeSides + side, b = start + segment * TubeSides + (side + 1) % TubeSides;
+                        int c = start + (segment + 1) % RingSegments * TubeSides + side, d = start + (segment + 1) % RingSegments * TubeSides + (side + 1) % TubeSides;
+                        triangles.AddRange(new[] { a, c, b, b, c, d });
+                    }
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+
+            float FrontArea(Mesh target)
+            {
+                var positions = target.vertices;
+                var indices = target.triangles;
+                var area = 0f;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    Vector3 a = positions[indices[i]], b = positions[indices[i + 1]], c = positions[indices[i + 2]];
+                    if (a.x < 0.01f)
+                    {
+                        area += Mathf.Max(Vector3.Cross(b - a, c - a).z / 2f, 0f);
+                    }
+                }
+                return area;
+            }
+
+            var options = MeshSimplifierOptions.Default;
+            options.PreserveShading = true;
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = triangles.Count / 3 / 2 }, options, simplifiedMesh);
+            Assert.AreEqual(1f, FrontArea(simplifiedMesh) / FrontArea(mesh), 0.05f, "area of the star");
+            Object.DestroyImmediate(simplifiedMesh);
+            Object.DestroyImmediate(mesh);
+        }
+
+        /// <summary>
         /// Simplifying in the displayed shape must still give back the base shape: with nothing to reduce, nothing moves.
         /// </summary>
         [Test]

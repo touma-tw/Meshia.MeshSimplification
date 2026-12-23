@@ -23,7 +23,6 @@ namespace Touma.MeshSimplification
         double3 offset;
         double area;
 
-        public readonly double Area => area;
 
         public static NormalQuadric FromTriangle(float3 p0, float3 p1, float3 p2, float3 n0, float3 n1, float3 n2)
         {
