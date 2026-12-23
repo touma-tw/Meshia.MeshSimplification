@@ -18,6 +18,8 @@ namespace Touma.MeshSimplification.Ndmf.Editor
     {
         public NativeArray<Vector3> Vertices;
         public NativeArray<Vector3> Normals;
+        /// <summary>Vertex indices of the mesh's triangles, in mesh order.</summary>
+        public NativeArray<int> Triangles;
         public Bounds Bounds;
         /// <summary>All triangles, to search from other meshes.</summary>
         public TriangleTree Tree;
@@ -60,6 +62,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 {
                     Vertices = new NativeArray<Vector3>(mesh.vertices, Allocator.Persistent),
                     Normals = new NativeArray<Vector3>(mesh.normals, Allocator.Persistent),
+                    Triangles = triangles,
                     Tree = new TriangleTree(triangles.Length / 3),
                     OwnTree = new TriangleTree(triangles.Length / 3),
                 };
@@ -81,7 +84,6 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 var all = new BuildTreeJob { Vertices = geometry.Vertices, Triangles = triangles, CellSize = cellSize, Tree = geometry.Tree }.Schedule();
                 var own = new BuildTreeJob { Vertices = geometry.Vertices, Triangles = triangles, CellSize = cellSize, Tree = geometry.OwnTree, UsableNormalsOnly = true }.Schedule();
                 geometry.Build = JobHandle.CombineDependencies(all, own);
-                triangles.Dispose(geometry.Build);
                 JobHandle.ScheduleBatchedJobs();
                 return geometry;
             }
@@ -100,6 +102,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             Build.Complete();
             Vertices.Dispose();
             Normals.Dispose();
+            Triangles.Dispose();
             Tree.Dispose();
             OwnTree.Dispose();
         }

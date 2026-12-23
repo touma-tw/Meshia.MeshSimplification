@@ -117,6 +117,12 @@ namespace Touma.MeshSimplification
         /// <summary>See <see cref="NormalError"/>.</summary>
         public float NormalErrorWeight;
 
+        /// <summary>
+        /// Per vertex: whether the strand it belongs to must stay whole (<see cref="MeshSimplifierOptions.PreserveHairStrands"/>).
+        /// Empty when unused.
+        /// </summary>
+        public NativeArray<bool> VertexStrandGuards;
+
         PreservedVertexPredicator PreservedVertexPredicator => new()
         {
             VertexBlendIndicesBuffer = VertexBlendIndicesBuffer,
@@ -236,7 +242,8 @@ namespace Touma.MeshSimplification
             // Per part id: the triangle count a small part is not reduced below while the floors are active.
             var floors = CreatePartFloors(targetTriangleCount);
             var partFloorsActive = floors.IsCreated;
-            var deferred = new NativeList<VertexMerge>(partFloorsActive ? 1024 : 0, Allocator.Temp);
+            var guardStrands = VertexStrandGuards.Length != 0;
+            var deferred = new NativeList<VertexMerge>(partFloorsActive || guardStrands ? 1024 : 0, Allocator.Temp);
             while (targetTriangleCount < TriangleCount && VertexMerges.TryDequeue(out var merge))
             {
                 if (!IsValidMerge(merge))
@@ -244,6 +251,11 @@ namespace Touma.MeshSimplification
                     continue;
                 }
                 if (partFloorsActive && IsPartAtFloor(merge.VertexAIndex, floors))
+                {
+                    deferred.Add(merge);
+                    continue;
+                }
+                if (guardStrands && WouldBreakStrand(merge.VertexAIndex, merge.VertexBIndex))
                 {
                     deferred.Add(merge);
                     continue;
@@ -313,6 +325,126 @@ namespace Touma.MeshSimplification
         {
             var part = VertexPartIds[vertex];
             return part >= 0 && PartTriangleCounts[part] <= floors[part];
+        }
+
+        /// <summary>
+        /// Whether merging the two vertices makes a guarded strand narrower than a triangle or erases a vertex they do not own:
+        /// thin strands are so narrow that the error of closing them is tiny, but they would turn into dashes or lose their tips.
+        /// Vertices of a seam group count as one.
+        /// </summary>
+        bool WouldBreakStrand(int vertexA, int vertexB)
+        {
+            if (!VertexStrandGuards[vertexA] && !VertexStrandGuards[vertexB])
+            {
+                return false;
+            }
+            var a = SeamGroupId(vertexA);
+            var b = SeamGroupId(vertexB);
+            var opposite = new NativeList<int>(8, Allocator.Temp);
+            var neighborsOfA = new NativeList<int>(32, Allocator.Temp);
+            var neighborsOfB = new NativeList<int>(32, Allocator.Temp);
+            var sharedTriangles = CollectNeighbors(vertexA, a, b, neighborsOfA, opposite);
+            CollectNeighbors(vertexB, b, a, neighborsOfB, default);
+
+            // An edge across an open strip joins its two borders.
+            var breaks = sharedTriangles > 1 && VertexIsBorderEdgeBits.IsSet(vertexA) && VertexIsBorderEdgeBits.IsSet(vertexB);
+            // A vertex next to both that is not across a shared triangle: the edge closes a ring around the strand.
+            for (int i = 0; i < neighborsOfA.Length && !breaks; i++)
+            {
+                breaks = neighborsOfB.Contains(neighborsOfA[i]) && !opposite.Contains(neighborsOfA[i]);
+            }
+            // A vertex all of whose triangles vanish, such as the tip.
+            for (int i = 0; i < opposite.Length && !breaks; i++)
+            {
+                breaks = !HasTriangleWithout(opposite[i], a, b);
+            }
+            opposite.Dispose();
+            neighborsOfA.Dispose();
+            neighborsOfB.Dispose();
+            return breaks;
+        }
+
+        /// <summary>The same number for all vertices of a seam group.</summary>
+        readonly int SeamGroupId(int vertex)
+        {
+            var id = vertex;
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(vertex))
+            {
+                id = math.min(id, partner);
+            }
+            return id;
+        }
+
+        /// <summary>
+        /// Adds the seam groups next to <paramref name="vertex"/>'s group (besides <paramref name="other"/>), and those that form a
+        /// triangle with both groups to <paramref name="opposite"/> when given. Returns the number of such triangles.
+        /// </summary>
+        readonly int CollectNeighbors(int vertex, int group, int other, NativeList<int> neighbors, NativeList<int> opposite)
+        {
+            var shared = CollectNeighborsOfVertex(vertex, group, other, neighbors, opposite);
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(vertex))
+            {
+                shared += CollectNeighborsOfVertex(partner, group, other, neighbors, opposite);
+            }
+            return shared;
+        }
+
+        readonly int CollectNeighborsOfVertex(int vertex, int group, int other, NativeList<int> neighbors, NativeList<int> opposite)
+        {
+            var shared = 0;
+            foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
+            {
+                var triangle = Triangles[triangleIndex];
+                var groups = new int3(SeamGroupId(triangle.x), SeamGroupId(triangle.y), SeamGroupId(triangle.z));
+                var isShared = math.any(groups == other);
+                if (isShared)
+                {
+                    shared++;
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    if (groups[i] == group || groups[i] == other)
+                    {
+                        continue;
+                    }
+                    neighbors.Add(groups[i]);
+                    if (isShared && opposite.IsCreated)
+                    {
+                        opposite.Add(groups[i]);
+                    }
+                }
+            }
+            return shared;
+        }
+
+        readonly bool HasTriangleWithout(int vertex, int groupA, int groupB)
+        {
+            if (VertexHasTriangleWithout(vertex, groupA, groupB))
+            {
+                return true;
+            }
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(vertex))
+            {
+                if (VertexHasTriangleWithout(partner, groupA, groupB))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        readonly bool VertexHasTriangleWithout(int vertex, int groupA, int groupB)
+        {
+            foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
+            {
+                var triangle = Triangles[triangleIndex];
+                var groups = new int3(SeamGroupId(triangle.x), SeamGroupId(triangle.y), SeamGroupId(triangle.z));
+                if (!(math.any(groups == groupA) && math.any(groups == groupB)))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         readonly bool IsValidMerge(VertexMerge merge)
@@ -557,6 +689,10 @@ namespace Touma.MeshSimplification
                 {
                     VertexMaxDeviation[vertexA] = math.min(VertexMaxDeviation[vertexA], VertexMaxDeviation[vertexB]);
                     VertexPlaneCounts[vertexA] += VertexPlaneCounts[vertexB];
+                }
+                if (VertexStrandGuards.Length != 0)
+                {
+                    VertexStrandGuards[vertexA] |= VertexStrandGuards[vertexB];
                 }
                 if (VertexPoseQuadrics.Length != 0)
                 {

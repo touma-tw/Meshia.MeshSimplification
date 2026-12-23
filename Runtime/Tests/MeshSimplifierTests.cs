@@ -231,6 +231,96 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// Thin round strands reduced to a third: every tip stays where it was, and no strand breaks.
+        /// </summary>
+        [Test]
+        public void ShouldKeepHairStrands()
+        {
+            const int StrandCount = 40;
+            const int RingCount = 12;
+            const int SideCount = 5;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            var tips = new List<Vector3>();
+            for (int strand = 0; strand < StrandCount; strand++)
+            {
+                var first = vertices.Count;
+                Vector3 Center(int ring) => new(strand * 0.02f, ring * -0.01f, 0.02f * Mathf.Sin(ring * 0.25f + strand));
+                for (int ring = 0; ring < RingCount; ring++)
+                {
+                    var radius = 0.0015f * (1f - ring / (float)RingCount);
+                    for (int side = 0; side < SideCount; side++)
+                    {
+                        var angle = side * 2f * Mathf.PI / SideCount;
+                        vertices.Add(Center(ring) + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius);
+                    }
+                }
+                tips.Add(Center(RingCount));
+                vertices.Add(tips[strand]);
+                for (int side = 0; side < SideCount; side++)
+                {
+                    var next = (side + 1) % SideCount;
+                    for (int ring = 0; ring < RingCount - 1; ring++)
+                    {
+                        int a = first + ring * SideCount + side, b = first + ring * SideCount + next;
+                        triangles.AddRange(new[] { a, b, a + SideCount, b, b + SideCount, a + SideCount });
+                    }
+                    var last = first + (RingCount - 1) * SideCount;
+                    triangles.AddRange(new[] { last + side, last + next, last + SideCount });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            var options = MeshSimplifierOptions.Default;
+            options.PreserveHairStrands = true;
+            var targetCount = triangles.Count / 3 / 3;
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = targetCount }, options, simplifiedMesh);
+
+            Assert.Greater(simplifiedMesh.triangles.Length, 0);
+            Assert.LessOrEqual(simplifiedMesh.triangles.Length / 3, targetCount);
+            var simplifiedVertices = simplifiedMesh.vertices;
+            foreach (var tip in tips)
+            {
+                var nearest = float.MaxValue;
+                foreach (var vertex in simplifiedVertices)
+                {
+                    nearest = Mathf.Min(nearest, Vector3.Distance(vertex, tip));
+                }
+                Assert.Less(nearest, 0.0005f);
+            }
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(simplifiedMesh);
+        }
+
+        /// <summary>
+        /// Simplifying in the displayed shape must still give back the base shape: with nothing to reduce, nothing moves.
+        /// </summary>
+        [Test]
+        public void ShouldReturnToBaseShapeAfterSimplifyingDisplayedShape()
+        {
+            var mesh = Object.Instantiate(GetPrimitiveMesh(PrimitiveType.Sphere));
+            var vertices = mesh.vertices;
+            var first = System.Array.ConvertAll(vertices, v => new Vector3(v.y, 0f, 0.5f));
+            var second = System.Array.ConvertAll(vertices, v => new Vector3(0f, v.x * 2f, 0f));
+            mesh.AddBlendShapeFrame("Shape", 50f, first, null, null);
+            mesh.AddBlendShapeFrame("Shape", 100f, second, null, null);
+            var constraints = new VertexConstraints { BlendShapeWeights = new[] { 80f } };
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.RelativeTriangleCount, Value = 1f }, MeshSimplifierOptions.Default, null, simplifiedMesh, false, constraints);
+            var simplifiedVertices = simplifiedMesh.vertices;
+            Assert.AreEqual(vertices.Length, simplifiedVertices.Length);
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Assert.Less(Vector3.Distance(vertices[i], simplifiedVertices[i]), 1e-5f);
+            }
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(simplifiedMesh);
+        }
+
+        /// <summary>
         /// A part hidden by collapsing it into one point, opened by a blend shape: thousands of vertices share a position
         /// without being one seam. It used to take minutes to hours.
         /// </summary>

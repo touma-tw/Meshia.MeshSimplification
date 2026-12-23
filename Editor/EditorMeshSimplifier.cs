@@ -91,6 +91,7 @@ namespace Touma.MeshSimplification.Editor
             Weights = constraints.Weights,
             MaxDeviation = constraints.FallbackMaxDeviation,
             PosePositions = constraints.PosePositions,
+            BlendShapeWeights = constraints.BlendShapeWeights,
         };
 
         public static Task SimplifyAsync(Mesh mesh, MeshSimplificationTarget target, MeshSimplifierOptions options, BitArray? preserveBorderEdgesBoneIndices, Mesh destination, CancellationToken cancellationToken = default)

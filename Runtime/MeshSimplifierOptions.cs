@@ -143,6 +143,14 @@ namespace Touma.MeshSimplification
             "It costs shape accuracy, so leave it off for faces, bodies and hair.")]
         public bool PreserveShading;
 
+        /// <summary>
+        /// For hair: keeps the pointed tips of strands where they are and spends the triangles where they are seen. In the NDMF build and
+        /// preview it also simplifies the shape displayed with the current blend shape weights, and reduces strands hidden under
+        /// others first.
+        /// </summary>
+        [Tooltip("For hair: keeps the pointed tips and the lines of strands, and reduces strands hidden under others first.")]
+        public bool PreserveHairStrands;
+
         /// <summary>Extra error scaling of small parts, <c>(largest / part)^exponent</c>; 0 = none (the triangle floor alone).</summary>
         internal static float SmallPartExponent = 0f;
         /// <summary>A part is small when its bounds diagonal is at most this fraction of the largest part's.</summary>
@@ -177,7 +185,8 @@ namespace Touma.MeshSimplification
                    UseAttributeAwareError == other.UseAttributeAwareError &&
                    UvErrorWeight == other.UvErrorWeight &&
                    PreserveSmallParts == other.PreserveSmallParts &&
-                   PreserveShading == other.PreserveShading;
+                   PreserveShading == other.PreserveShading &&
+                   PreserveHairStrands == other.PreserveHairStrands;
         }
 
         public readonly override int GetHashCode()
@@ -200,6 +209,7 @@ namespace Touma.MeshSimplification
             hashCode.Add(UvErrorWeight);
             hashCode.Add(PreserveSmallParts);
             hashCode.Add(PreserveShading);
+            hashCode.Add(PreserveHairStrands);
             return hashCode.ToHashCode();
         }
 

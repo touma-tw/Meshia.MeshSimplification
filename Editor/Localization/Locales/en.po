@@ -129,6 +129,12 @@ msgstr "Preserve Shading"
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.tooltip"
 msgstr "Keeps the reflections and highlights of glossy or metallic parts such as gold straps and trims by also preserving their normals.\nIt costs shape accuracy, so leave it off for faces, bodies, hair and parts carrying small metal hardware (eyelets turn octagonal)."
 
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveHairStrands.label"
+msgstr "Preserve Hair Strands (for Hair)"
+
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveHairStrands.tooltip"
+msgstr "For hair: keeps the tips and lines of strands where they are and never breaks a visible strand; strands hidden under others are reduced first.\nThe hair is simplified in the shape its blend shapes display now. Use it only on hair meshes."
+
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.Advanced"
 msgstr "Advanced"
 

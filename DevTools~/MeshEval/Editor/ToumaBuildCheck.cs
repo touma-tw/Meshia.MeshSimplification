@@ -54,6 +54,15 @@ namespace ToumaMeshEval
                 if (request.args == "vrcfury") UseVrcFury(result);
                 if (request.args == "border")
                     foreach (var entry in clone.GetComponentInChildren<AvatarMeshSimplifierTouma>(true).Entries) entry.Options.PreserveBorderEdges = true;
+                // "hair:Back=8700,Front=5100": those entries with Preserve Hair Strands and the given targets.
+                if (request.args.StartsWith("hair:"))
+                    foreach (var pair in request.args.Substring(5).Split(',').Select(p => p.Split('=')))
+                        foreach (var component2 in clone.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true))
+                            foreach (var entry in component2.Entries.Where(e => e.RendererObjectReference.Get(component2) is { } o && o.name == pair[0]))
+                            {
+                                entry.Options.PreserveHairStrands = true;
+                                entry.TargetTriangleCount = int.Parse(pair[1]);
+                            }
                 Predicted.Clear();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var component = clone.GetComponentInChildren<AvatarMeshSimplifierTouma>(true);

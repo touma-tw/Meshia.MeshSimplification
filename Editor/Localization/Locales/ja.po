@@ -124,6 +124,12 @@ msgstr "陰影を保持"
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveShading.tooltip"
 msgstr "金色のストラップや縁取りなど、光沢・金属パーツの反射やハイライトを法線ごと保ちます。\n形状の精度を犠牲にするため、顔・体・髪、小さな金具の付いたパーツ(ハトメが八角形になります)ではオフのままにしてください。"
 
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveHairStrands.label"
+msgstr "髪の毛束を保持(髪専用)"
+
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveHairStrands.tooltip"
+msgstr "髪専用:毛先と毛束のラインを保ち、見えている毛束を途切れさせません。他の毛束に隠れた部分から先に削減します。\n現在のブレンドシェイプで表示されている髪型を基準に削減します。髪のメッシュだけで有効にしてください。"
+
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.Advanced"
 msgstr "詳細設定"
 

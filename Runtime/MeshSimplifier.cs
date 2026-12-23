@@ -61,12 +61,19 @@ namespace Touma.MeshSimplification
         /// owned by the caller, only read while loading.
         /// </summary>
         internal NativeList<BlendShapeData> ExternalBlendShapes;
+        /// <summary>
+        /// Optional weights of <see cref="ExternalBlendShapes"/>: the mesh is simplified in the shape they display instead of its
+        /// base shape. Owned by the caller; needed until the mesh is written, which can then happen only once.
+        /// </summary>
+        internal NativeArray<float> ExternalBlendShapeWeights;
         NativeList<float3> VertexPosePositions;
         NativeList<ErrorQuadric> VertexPoseQuadrics;
         /// <summary>Per vertex small part id (-1 = large part); empty unless <see cref="MeshSimplifierOptions.PreserveSmallParts"/>.</summary>
         NativeList<int> VertexPartIds;
         /// <summary>Scratch per part id triangle counts for the small part floor (same length as <see cref="VertexPartIds"/>).</summary>
         NativeList<int> PartTriangleCounts;
+        /// <summary>Per vertex: whether its strand must stay whole; empty unless <see cref="MeshSimplifierOptions.PreserveHairStrands"/>.</summary>
+        NativeList<bool> VertexStrandGuards;
 
         NativeList<int> VertexVersions;
 
@@ -125,6 +132,8 @@ namespace Touma.MeshSimplification
             var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
             meshSimplifier.ExternalPosePositions = nativePosePositions;
             meshSimplifier.ExternalBlendShapes = blendShapes;
+            var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
+            meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
 
             NativeBitArray nativePreserveBorderEdgesBoneIndices = new(preserveBorderEdgesBoneIndices?.Length ?? 0, allocator, NativeArrayOptions.UninitializedMemory);
             if (preserveBorderEdgesBoneIndices is not null)
@@ -146,6 +155,7 @@ namespace Touma.MeshSimplification
             nativePreserveBorderEdgesBoneIndices.Dispose(simplify);
             var write = meshSimplifier.ScheduleWriteMeshData(originalMeshData, blendShapes, simplifiedMeshDataArray[0], simplifiedBlendShapes, simplify);
             meshSimplifier.Dispose(write);
+            if (nativeBlendShapeWeights.IsCreated) nativeBlendShapeWeights.Dispose(write);
             JobHandle.ScheduleBatchedJobs();
             write.Complete();
 
@@ -206,6 +216,8 @@ namespace Touma.MeshSimplification
                     var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
                     meshSimplifier.ExternalPosePositions = nativePosePositions;
                     meshSimplifier.ExternalBlendShapes = blendShapes;
+                    var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
+                    meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
                     NativeBitArray nativePreserveBorderEdgesBoneIndices = new(preserveBorderEdgesBoneIndices?.Length ?? 0, allocator, NativeArrayOptions.UninitializedMemory);
                     if (preserveBorderEdgesBoneIndices is not null)
                     {
@@ -225,6 +237,7 @@ namespace Touma.MeshSimplification
                     nativePreserveBorderEdgesBoneIndices.Dispose(simplify);
                     var write = meshSimplifier.ScheduleWriteMeshData(originalMeshData, blendShapes, simplifiedMeshDataArray[i], simplifiedBlendShapes, simplify);
                     meshSimplifier.Dispose(write);
+                    if (nativeBlendShapeWeights.IsCreated) nativeBlendShapeWeights.Dispose(write);
                     jobHandles[i] = write;
 
                 }
@@ -295,6 +308,8 @@ namespace Touma.MeshSimplification
             var nativePosePositions = FlattenPosePositions(constraintsForMesh, allocator);
             meshSimplifier.ExternalPosePositions = nativePosePositions;
             meshSimplifier.ExternalBlendShapes = blendShapes;
+            var nativeBlendShapeWeights = constraintsForMesh?.BlendShapeWeights is { } shapeWeightsForMesh ? new NativeArray<float>(shapeWeightsForMesh, allocator) : default;
+            meshSimplifier.ExternalBlendShapeWeights = nativeBlendShapeWeights;
 
             NativeBitArray nativePreserveBorderEdgesBoneIndices = new(preserveBorderEdgesBoneIndices?.Length ?? 0, allocator, NativeArrayOptions.UninitializedMemory);
             if(preserveBorderEdgesBoneIndices is not null)
@@ -316,6 +331,7 @@ namespace Touma.MeshSimplification
             nativePreserveBorderEdgesBoneIndices.Dispose(simplify);
             var write = meshSimplifier.ScheduleWriteMeshData(originalMeshData, blendShapes, simplifiedMeshDataArray[0], simplifiedBlendShapes, simplify);
             meshSimplifier.Dispose(write);
+            if (nativeBlendShapeWeights.IsCreated) nativeBlendShapeWeights.Dispose(write);
             JobHandle.ScheduleBatchedJobs();
             while (!write.IsCompleted)
             {
@@ -494,10 +510,12 @@ namespace Touma.MeshSimplification
             VertexPlaneCounts = new(allocator);
             ExternalPosePositions = default;
             ExternalBlendShapes = default;
+            ExternalBlendShapeWeights = default;
             VertexPosePositions = new(allocator);
             VertexPoseQuadrics = new(allocator);
             VertexPartIds = new(allocator);
             PartTriangleCounts = new(allocator);
+            VertexStrandGuards = new(allocator);
 
 
             VertexVersions = new(allocator);
@@ -629,6 +647,17 @@ namespace Touma.MeshSimplification
             {
                 blendShapes.Dispose(collectSeamPartners);
             }
+            else if (ExternalBlendShapeWeights.IsCreated)
+            {
+                // Seams are found on the base shape, where split vertices coincide exactly; everything else sees the displayed one.
+                constructVertexPositionBuffer = new ApplyBlendShapeWeightsJob
+                {
+                    VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
+                    BlendShapes = blendShapes,
+                    Weights = ExternalBlendShapeWeights,
+                    Sign = 1f,
+                }.Schedule(stackalloc[] { constructVertexPositionBuffer, collectSeamPartners, markUVSeamVertices, collectSmartLinks }.CombineDependencies());
+            }
 
             NativeHashSet<int2> borderEdges = new(0, Allocator);
             var collectBorderEdges = new CollectBorderEdgesJob
@@ -648,9 +677,36 @@ namespace Touma.MeshSimplification
                 ? ScheduleInitializeVertexAttributeErrorQuadrics(meshData, borderEdges, options, dependency, constructVertexPositionBuffer, constructVertexTexcoord0Buffer, constructTriangles, constructVertexContainingTrianglesAndTriangleDiscardedBits, collectBorderEdges)
                 : new JobHandle();
 
+            if (options.PreserveHairStrands && HairStrands.TipWeight > 0)
+            {
+                var anchorStrandTips = new AnchorStrandTipsJob
+                {
+                    VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
+                    Triangles = Triangles.AsDeferredJobArray(),
+                    VertexContainingTriangles = VertexContainingTriangles,
+                    VertexSeamPartners = VertexSeamPartners,
+                    Weight = HairStrands.TipWeight,
+                    TaperWeight = HairStrands.TaperWeight,
+                    Cosine = HairStrands.TipCosine,
+                    ShortEdge = HairStrands.TipShortEdge,
+                    VertexErrorQuadrics = VertexErrorQuadrics.AsDeferredJobArray(),
+                    VertexAttributeErrorQuadrics = VertexAttributeErrorQuadrics.AsDeferredJobArray(),
+                }.Schedule(stackalloc[] { constructVertexErrorQuadrics, constructVertexAttributeErrorQuadrics, collectSeamPartners, constructVertexPositionBuffer }.CombineDependencies());
+                constructVertexErrorQuadrics = anchorStrandTips;
+                constructVertexAttributeErrorQuadrics = anchorStrandTips;
+            }
+
             var hasExternalWeights = ExternalVertexWeights.IsCreated && ExternalVertexWeights.Length == meshData.vertexCount;
             VertexPartIds.Clear();
             PartTriangleCounts.Clear();
+            VertexStrandGuards.Clear();
+            if (options.PreserveHairStrands)
+            {
+                for (int i = 0; i < meshData.vertexCount; i++)
+                {
+                    VertexStrandGuards.Add(!hasExternalWeights || ExternalVertexWeights[i] >= HairStrands.GuardWeight);
+                }
+            }
             if (options.PreserveSmallParts || hasExternalWeights)
             {
                 var vertexWeights = CollectionHelper.CreateNativeArray<double>(meshData.vertexCount, Allocator, NativeArrayOptions.UninitializedMemory);
@@ -866,6 +922,7 @@ namespace Touma.MeshSimplification
                 VertexPartIds = VertexPartIds.AsArray(),
                 PartTriangleCounts = PartTriangleCounts.AsArray(),
                 SmallPartFloorExponent = MeshSimplifierOptions.SmallPartFloorExponent,
+                VertexStrandGuards = VertexStrandGuards.AsArray(),
             }.Schedule(dependency);
         }
 
@@ -884,6 +941,16 @@ namespace Touma.MeshSimplification
         /// </remarks>
         public JobHandle ScheduleWriteMeshData(Mesh.MeshData meshData, NativeList<BlendShapeData> blendShapes, Mesh.MeshData destinationMeshData, NativeList<BlendShapeData> destinationBlendShapes, JobHandle dependency)
         {
+            if (ExternalBlendShapeWeights.IsCreated)
+            {
+                dependency = new ApplyBlendShapeWeightsJob
+                {
+                    VertexPositionBuffer = VertexPositionBuffer.AsDeferredJobArray(),
+                    BlendShapes = blendShapes,
+                    Weights = ExternalBlendShapeWeights,
+                    Sign = -1f,
+                }.Schedule(dependency);
+            }
             return new WriteToMeshDataJob
             {
                 SourceMesh = meshData,
@@ -948,6 +1015,7 @@ namespace Touma.MeshSimplification
                 VertexPoseQuadrics.Dispose(inputDeps),
                 VertexPartIds.Dispose(inputDeps),
                 PartTriangleCounts.Dispose(inputDeps),
+                VertexStrandGuards.Dispose(inputDeps),
                 VertexVersions.Dispose(inputDeps),
                 Triangles.Dispose(inputDeps),
                 TriangleNormals.Dispose(inputDeps),
@@ -995,6 +1063,7 @@ namespace Touma.MeshSimplification
             VertexPoseQuadrics.Dispose();
             VertexPartIds.Dispose();
             PartTriangleCounts.Dispose();
+            VertexStrandGuards.Dispose();
             VertexVersions.Dispose();
             Triangles.Dispose();
             TriangleNormals.Dispose();

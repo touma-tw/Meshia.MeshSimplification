@@ -22,10 +22,13 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
         public override SimplificationInputs? QueryInputs(ComputeContext context, RenderGroup group, Renderer original)
         {
             if (original == null || !original.TryGetComponent<MeshSimplifier>(out var ndmfMeshSimplifier)) return null;
+            var options = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.options, (x, y) => x == y);
+            var avatarRoot = options.PreserveHairStrands ? context.GetAvatarRoot(original.gameObject) : null;
             return new SimplificationInputs
             {
                 Target = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.target, (x, y) => x == y),
-                Options = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.options, (x, y) => x == y),
+                Options = options,
+                Constraints = avatarRoot != null ? ConstraintCache.GetHair(avatarRoot, original, null) : null,
             };
         }
     }

@@ -32,5 +32,11 @@ namespace Touma.MeshSimplification
         /// The error of a merge is also measured in each pose, so joints keep the rings they need to bend. May be null.
         /// </summary>
         public UnityEngine.Vector3[][]? PosePositions;
+
+        /// <summary>
+        /// Blend shape weights (0-100, one per blend shape of the mesh) of the shape to simplify: errors are measured on the mesh
+        /// as these weights display it instead of its base shape. The result is still written in the base shape. May be null.
+        /// </summary>
+        public float[]? BlendShapeWeights;
     }
 }

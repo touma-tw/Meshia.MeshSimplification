@@ -896,7 +896,7 @@ namespace ToumaMeshEval
                         Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(
                             sourceMesh,
                             new Touma.MeshSimplification.MeshSimplificationTarget { Kind = Touma.MeshSimplification.MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = target },
-                            options, bones, targetWeights, simplified);
+                            options, bones, Touma.MeshSimplification.Ndmf.Editor.HairConstraints.Apply(options, targetWeights, renderer, Touma.MeshSimplification.Ndmf.Editor.LayerProximityWeights.CollectLayers(avatar)), simplified);
                         variantResult.milliseconds = stopwatch.Elapsed.TotalMilliseconds;
                         meshToBake = simplified;
                     }

@@ -36,6 +36,14 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
             public VertexConstraints? CombinedLayers;
             public Vector3[][]? CombinedPoses;
             public VertexConstraints? Combined;
+
+            public Hash128 VisibilitySignature;
+            public bool HasVisibility;
+            public float[]? Visibility;
+
+            public VertexConstraints? HairSource;
+            public float[]? HairVisibility;
+            public VertexConstraints? Hair;
         }
 
         /// <summary>Seconds without use after which the prepared layer geometry is released.</summary>
@@ -152,6 +160,61 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
             return entry.Combined;
         }
 
+        /// <summary>
+        /// <paramref name="constraints"/> (from <see cref="Get"/>, if any) with what <see cref="MeshSimplifierOptions.PreserveHairStrands"/> adds.
+        /// </summary>
+        public static VertexConstraints GetHair(GameObject avatarRoot, Renderer target, VertexConstraints? constraints)
+        {
+            var entry = GetEntry(target);
+            var visibility = GetVisibility(avatarRoot, target, entry);
+            // The displayed shape is part of the visibility signature, so the same visibility means the same blend shape weights.
+            if (entry.Hair == null || !ReferenceEquals(entry.HairSource, constraints) || !ReferenceEquals(entry.HairVisibility, visibility))
+            {
+                entry.HairSource = constraints;
+                entry.HairVisibility = visibility;
+                entry.Hair = HairConstraints.Create(constraints, target, visibility);
+            }
+            return entry.Hair;
+        }
+
+        static float[]? GetVisibility(GameObject avatarRoot, Renderer target, Entry entry)
+        {
+            var bounds = GetGeometry(target)?.Bounds ?? default;
+            var occluders = HairConstraints.Occluders(target, bounds, GetLayers(avatarRoot)).ToList();
+            var signature = SurfaceSignature(target);
+            var material = OccluderTriangles.Signature(target);
+            signature.Append(ref material);
+            foreach (var occluder in occluders)
+            {
+                var occluderSignature = SurfaceSignature(occluder);
+                signature.Append(ref occluderSignature);
+                material = OccluderTriangles.Signature(occluder);
+                signature.Append(ref material);
+            }
+            if (!entry.HasVisibility || entry.VisibilitySignature != signature)
+            {
+                foreach (var occluder in occluders)
+                {
+                    GetGeometry(occluder);
+                }
+                entry.Visibility = HairConstraints.ComputeVisibility(target, occluders, Geometries);
+                entry.VisibilitySignature = signature;
+                entry.HasVisibility = true;
+                // Even if the visibility could not be computed (null both times), the shape may have changed.
+                entry.Hair = null;
+            }
+            return entry.Visibility;
+        }
+
+        static List<Renderer> GetLayers(GameObject avatarRoot)
+        {
+            if (!LayersThisUpdate.TryGetValue(avatarRoot, out var layers))
+            {
+                LayersThisUpdate[avatarRoot] = layers = LayerProximityWeights.CollectLayers(avatarRoot);
+            }
+            return layers;
+        }
+
         static Entry GetEntry(Renderer renderer)
         {
             if (!Entries.TryGetValue(renderer, out var entry))
@@ -163,11 +226,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
 
         static VertexConstraints? GetLayerConstraints(GameObject avatarRoot, Renderer target, Entry entry)
         {
-            if (!LayersThisUpdate.TryGetValue(avatarRoot, out var layers))
-            {
-                LayersThisUpdate[avatarRoot] = layers = LayerProximityWeights.CollectLayers(avatarRoot);
-            }
-
+            var layers = GetLayers(avatarRoot);
             var targetSignature = SurfaceSignature(target);
             if (!entry.HasLayers || entry.TargetSignature != targetSignature)
             {
