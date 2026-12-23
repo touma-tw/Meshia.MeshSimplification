@@ -41,6 +41,30 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 
 Rarely needed settings (UV error weight, normal flip threshold, surface curvature, barycentric interpolation, optimal position constraint) are under **Advanced**. *Smart Link* and *Preserve UV Seams* were retired: in tests they tore mouth corners and wasted the budget, and seams are now welded by the simplifier itself. Material boundaries are always preserved.
 
+#### Before and after
+
+Left: original mesh. Middle and right: reduced to the same triangle count.
+
+**Preserve Texture Mapping** — Prints, logos and fabric patterns stay in place.
+
+![Preserve Texture Mapping](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-texture-mapping.webp)
+
+**Preserve Small Parts** — Metal eyelets stay round.
+
+![Preserve Small Parts](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-small-parts.webp)
+
+**Avoid Clipping Between Layers** — Skin does not poke through a tight top.
+
+![Avoid Clipping Between Layers](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/avoid-clipping-between-layers.webp)
+
+**Preserve Shading** — Reflections on glossy and metallic parts stay in place (option off / on).
+
+![Preserve Shading](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-shading.webp)
+
+**Preserve Hair Strands** — Thin curved locks keep their length and curve.
+
+![Preserve Hair Strands](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-hair-strands.webp)
+
 #### Tuning guide
 
 - **Faces:** most creators leave the face unreduced. If you do reduce it, about half the triangles with the defaults keeps expressions intact.
@@ -140,6 +164,30 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 較少用到的設定(UV 誤差權重、法線翻轉門檻、表面曲率、重心座標內插、最佳位置限制)收在 **Advanced**。*Smart Link* 與 *Preserve UV Seams* 已停用:實測會撕裂嘴角、浪費面數,而接縫現在由減面器本身焊接。材質邊界一律保留。
 
+#### 效果對照
+
+左:原始 mesh。中、右:減到相同面數的結果。
+
+**Preserve Texture Mapping** — 印花、商標與布料紋理不會跑位。
+
+![Preserve Texture Mapping](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-texture-mapping.webp)
+
+**Preserve Small Parts** — 金屬雞眼扣維持圓形。
+
+![Preserve Small Parts](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-small-parts.webp)
+
+**Avoid Clipping Between Layers** — 緊身上衣不會被皮膚穿出來。
+
+![Avoid Clipping Between Layers](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/avoid-clipping-between-layers.webp)
+
+**Preserve Shading** — 有光澤或金屬感部位的反光維持原位(選項關閉/開啟)。
+
+![Preserve Shading](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-shading.webp)
+
+**Preserve Hair Strands** — 彎曲的細髮束保住長度與弧線。
+
+![Preserve Hair Strands](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-hair-strands.webp)
+
 #### 調參指南
 
 - **臉**:多數人臉部不減面。若要減,用預設值保留約一半面數,表情仍能維持。
@@ -216,6 +264,30 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | **Avoid Clipping Between Layers**(Cascadingコンポーネント) | オン | 上記参照。非常にタイトな衣装では、目標より少し多く三角形が残ることがあります。 |
 
 あまり使わない設定(UV誤差の重み、法線反転のしきい値、表面曲率、重心座標補間、最適位置の制限)は **Advanced** にあります。*Smart Link* と *Preserve UV Seams* は廃止しました:テストでは口角を裂き、三角形を無駄にしていました。継ぎ目は簡略化処理自体が溶接します。マテリアル境界は常に保持されます。
+
+#### 効果の比較
+
+左:元のメッシュ。中央・右:同じ三角形数まで削減した結果。
+
+**Preserve Texture Mapping** — プリント・ロゴ・布の模様がずれません。
+
+![Preserve Texture Mapping](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-texture-mapping.webp)
+
+**Preserve Small Parts** — 金属のハトメが丸いままです。
+
+![Preserve Small Parts](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-small-parts.webp)
+
+**Avoid Clipping Between Layers** — タイトな服から肌が突き抜けません。
+
+![Avoid Clipping Between Layers](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/avoid-clipping-between-layers.webp)
+
+**Preserve Shading** — 光沢・金属パーツの反射が元の位置に残ります(オプションのオフ/オン)。
+
+![Preserve Shading](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-shading.webp)
+
+**Preserve Hair Strands** — カーブした細い毛束の長さと形を保ちます。
+
+![Preserve Hair Strands](https://raw.githubusercontent.com/touma-tw/Meshia.MeshSimplification/main/.github/images/preserve-hair-strands.webp)
 
 #### チューニングガイド
 
