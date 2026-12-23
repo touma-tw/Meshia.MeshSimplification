@@ -369,7 +369,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 **English**
 
-- *Preserve Shading* works much better and is now on by default. On a gold swimsuit reduced from 3,440 to 2,000 triangles, the surface normals behind its reflections turn by 2.1° on average instead of 5.3°. It is also turned on in existing setups when you update.
+- *Preserve Shading* works much better and is now on by default. On a gold swimsuit reduced from 3,440 to 2,000 triangles, the surface normals behind its reflections turn by 2.1° on average instead of 5.0°. It is also turned on in existing setups when you update.
 - Updating resets old options once: *Preserve Border Edges*, *Preserve Surface Curvature* and the other advanced options go back to off, because they work against the current algorithm. Triangle targets, *Preserve Texture Mapping*, *Small Parts* and *Hair Strands* are kept, and the inspector lists what was turned off.
 - Fixed round beads collapsing into spikes or boxes: the ends of UV seams were mistaken for open edges.
 - Fixed gloves losing part of the sleeve when the target was too low to keep the hands untouched. Hands are now reduced too in that case, and the target is reached.
@@ -377,7 +377,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 **繁體中文**
 
-- *Preserve Shading* 效果大幅改善,並改為預設開啟。一件金色泳裝從 3,440 面減到 2,000 面時,影響反光的表面法線平均只偏移 2.1°,關閉時為 5.3°。更新後,既有設定也會自動開啟。
+- *Preserve Shading* 效果大幅改善,並改為預設開啟。一件金色泳裝從 3,440 面減到 2,000 面時,影響反光的表面法線平均只偏移 2.1°,關閉時為 5.0°。更新後,既有設定也會自動開啟。
 - 更新時會重置一次舊選項:*Preserve Border Edges*、*Preserve Surface Curvature* 與其他進階選項會影響目前的演算法,因此改回關閉。目標面數、*Preserve Texture Mapping*、*Small Parts* 與 *Hair Strands* 都會保留,Inspector 會列出被關閉的選項。
 - 修正圓珠減面後變成尖刺或方塊的問題:原本會把 UV 接縫的末端誤判為開放邊緣。
 - 修正手套的目標面數低到無法完整保留手部時,袖子缺一塊的問題。這種情況下手部會一起減面,也能確實達到目標面數。
@@ -385,7 +385,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 **日本語**
 
-- *Preserve Shading* の効果を大幅に改善し、既定でオンにしました。金色の水着を 3,440 から 2,000 三角形に減らした場合、反射を左右する法線のずれは平均 2.1° です(オフでは 5.3°)。更新すると、既存の設定でも自動的にオンになります。
+- *Preserve Shading* の効果を大幅に改善し、既定でオンにしました。金色の水着を 3,440 から 2,000 三角形に減らした場合、反射を左右する法線のずれは平均 2.1° です(オフでは 5.0°)。更新すると、既存の設定でも自動的にオンになります。
 - 更新時に古いオプションを一度だけリセットします。*Preserve Border Edges*・*Preserve Surface Curvature* とその他の詳細設定は、現在のアルゴリズムと相性が悪いためオフに戻ります。目標三角形数と *Preserve Texture Mapping*・*Small Parts*・*Hair Strands* は保持され、オフになったオプションはインスペクターに表示されます。
 - 丸いビーズがとげや箱のような形になる問題を修正しました。UV シームの端を開いた縁と誤認していました。
 - 手を完全に保護すると届かないほど目標が低い手袋で、袖の一部が欠ける問題を修正しました。この場合は手も削減し、目標に到達します。
