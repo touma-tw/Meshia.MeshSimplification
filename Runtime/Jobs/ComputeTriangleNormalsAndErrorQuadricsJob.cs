@@ -29,7 +29,8 @@ namespace Touma.MeshSimplification
 
             TriangleNormals[triangleIndex] = plane.Normal;
 
-            TriangleErrorQuadrics[triangleIndex] = new ErrorQuadric(plane);
+            // A triangle without area has no plane. Its normal is NaN, which would spread to every vertex the error is handed to.
+            TriangleErrorQuadrics[triangleIndex] = math.all(math.isfinite(plane.NormalAndDistance)) ? new ErrorQuadric(plane) : default;
         }
     }
 }
