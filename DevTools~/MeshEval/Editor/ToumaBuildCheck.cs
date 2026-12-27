@@ -25,6 +25,7 @@ namespace ToumaMeshEval
         static ToumaBuildCheck()
         {
             ToumaMeshEvalServer.Commands["buildcheck"] = BuildCheck;
+            ToumaMeshEvalServer.Commands["patterncache"] = PatternCache;
             // The preview only runs while a scene view is drawn, which does not happen by itself in the background.
             ToumaMeshEvalServer.Commands["repaint"] = (_, result, _) =>
             {
@@ -47,7 +48,7 @@ namespace ToumaMeshEval
                 postfix: new HarmonyMethod(typeof(ToumaBuildCheck).GetMethod(nameof(After), BindingFlags.Static | BindingFlags.NonPublic)));
             Seen.Clear();
             ToumaPreviewCapture.Names = (request.renderer ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-            var source = Object.FindObjectsOfType<AvatarMeshSimplifierTouma>().First().GetComponentInParent<Animator>().gameObject;
+            var source = Object.FindObjectsOfType<AvatarMeshSimplifierTouma>().Select(c => c.GetComponentInParent<Animator>().gameObject).First(o => string.IsNullOrEmpty(request.avatar) || o.name == request.avatar);
             clone = Object.Instantiate(source);
             clone.name = source.name + "(Clone)";
             try
@@ -64,6 +65,21 @@ namespace ToumaMeshEval
                                 entry.Options.PreserveHairStrands = true;
                                 entry.TargetTriangleCount = int.Parse(pair[1]);
                             }
+                // "pattern:Suit=9000": those entries with Preserve Patterns and the given targets; the preview's weights are compared.
+                PreviewWeights.Clear();
+                if (request.args.StartsWith("pattern:"))
+                    foreach (var pair in request.args.Substring(8).Split(',').Select(p => p.Split('=')))
+                    {
+                        foreach (var component2 in clone.GetComponentsInChildren<AvatarMeshSimplifierTouma>(true))
+                            foreach (var entry in component2.Entries.Where(e => e.RendererObjectReference.Get(component2) is { } o && o.name == pair[0]))
+                            {
+                                entry.Enabled = true;
+                                entry.Options.PreservePatterns = true;
+                                entry.TargetTriangleCount = int.Parse(pair[1]);
+                            }
+                        var original = source.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => r.name == pair[0]).OrderByDescending(r => r.gameObject.activeInHierarchy).First();
+                        PreviewWeights[original.sharedMesh.vertexCount] = (pair[0], CachedPatterns(original, null)?.Weights);
+                    }
                 Predicted.Clear();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var component = clone.GetComponentInChildren<AvatarMeshSimplifierTouma>(true);
@@ -106,6 +122,50 @@ namespace ToumaMeshEval
             }
         }
 
+        static readonly Dictionary<int, (string Name, float[]? Weights)> PreviewWeights = new();
+
+        static readonly Lazy<MethodInfo> getPatterns = new(() => AccessTools.TypeByName("Touma.MeshSimplification.Ndmf.Editor.Preview.ConstraintCache").GetMethod("GetPatterns"));
+
+        /// <summary>The constraints as the preview gets them.</summary>
+        static VertexConstraints? CachedPatterns(Renderer renderer, VertexConstraints? constraints)
+            => (VertexConstraints?)getPatterns.Value.Invoke(null, new object?[] { renderer, constraints });
+
+        /// <summary>"patterncache": cost of the preview's pattern constraints, and whether they follow the material (on a hidden copy).</summary>
+        static void PatternCache(EvalRequest request, EvalResult result, string outDir)
+        {
+            var source = Object.FindObjectsOfType<Animator>(true).First(a => a.name == request.avatar).GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => r.name == request.renderer).OrderByDescending(r => r.gameObject.activeInHierarchy).First();
+            var copy = new GameObject("ToumaPatternCopy") { hideFlags = HideFlags.HideAndDontSave };
+            var material = new Material(source.sharedMaterial) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var renderer = copy.AddComponent<SkinnedMeshRenderer>();
+                renderer.sharedMesh = source.sharedMesh;
+                renderer.sharedMaterial = material;
+                VertexConstraints? last = null;
+                void Step(string name)
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var now = CachedPatterns(renderer, null);
+                    result.notes.Add($"{name}: {clock.Elapsed.TotalMilliseconds:F2} ms, same instance {ReferenceEquals(now, last)}, preferred {(now?.Weights == null ? "none" : now.Weights.Count(w => w > 1f).ToString())} of {source.sharedMesh.vertexCount}");
+                    last = now;
+                }
+                void Time(string name, Action action) { var clock = System.Diagnostics.Stopwatch.StartNew(); action(); result.notes.Add($"  {name} {clock.Elapsed.TotalMilliseconds:F3} ms"); }
+                var mesh = renderer.sharedMesh;
+                Time("dirty count", () => EditorUtility.GetDirtyCount(mesh)); Time("bounds", () => _ = mesh.bounds); Time($"{mesh.blendShapeCount} shapes", () => { for (int i = 0; i < mesh.blendShapeCount; i++) renderer.GetBlendShapeWeight(i); });
+                Time("texture hash", () => _ = material.mainTexture.imageContentsHash); Time("update count", () => _ = material.mainTexture.updateCount);
+                _ = getPatterns.Value;
+                Step("first"); Step("again"); Step("again");
+                material.SetColor("_Color", Color.gray); Step("other color (not read)");
+                material.SetTextureOffset("_MainTex", new Vector2(0.25f, 0f)); Step("moved texture");
+                material.SetTexture("_MainTex", null); Step("no texture");
+            }
+            finally
+            {
+                Object.DestroyImmediate(copy);
+                Object.DestroyImmediate(material);
+            }
+        }
+
         static GameObject? clone;
         static readonly Dictionary<string, int> Predicted = new();
         static readonly Dictionary<string, Vector3[][]> PosesBefore = new();
@@ -145,6 +205,13 @@ namespace ToumaMeshEval
         static void Before(IReadOnlyList<(Mesh Mesh, MeshSimplificationTarget Target, MeshSimplifierOptions Options, BitArray? Bones, Mesh Destination)> __0, IReadOnlyList<VertexConstraints?> __1)
         {
             ToumaPreviewCapture.Capture(clone!, __0, __1);
+            for (int i = 0; i < __0.Count; i++)
+                if (__0[i].Options.PreservePatterns)
+                {
+                    var weights = __1[i]?.Weights;
+                    PreviewWeights.TryGetValue(__0[i].Mesh.vertexCount, out var preview);
+                    Seen.Add($"pattern|{__0[i].Mesh.name}|preview entry={preview.Name}|preferred={weights?.Count(w => w > 1f) ?? 0} of {__0[i].Mesh.vertexCount}|same as preview={weights != null && preview.Weights != null && weights.SequenceEqual(preview.Weights)}|limits={__1[i]?.MaxDeviation != null}|poses={__1[i]?.PosePositions?.Length ?? 0}");
+                }
             // Why protected bones could be missing in the build: what the Animator says about the hand, next to the bones of the meshes.
             var animator = clone!.GetComponent<Animator>();
             string PathOf(Transform? t) => t == null ? "null" : UnityEditor.AnimationUtility.CalculateTransformPath(t, clone.transform);

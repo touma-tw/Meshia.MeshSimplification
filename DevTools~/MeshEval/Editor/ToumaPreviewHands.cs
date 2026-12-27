@@ -3,7 +3,7 @@
 // at rest and with a fist. args = "renderer:target:mode[:option=value,...];..." with mode = real (what the preview shows), locked (never give the
 // bones up, looser limits when the target is missed: 4.2.7) free (no protected bones)
 // or nolimit (real without deviation limits). Writes hands.prx (world space):
-// "<n>|<rest/fist>" per result, "<renderer>|<rest/fist>" for the sources and "<renderer>|locked" (x = 1 for protected vertices).
+// "<n>|uv" (UV0), "<n>|normal" and "<n>|<rest/fist>" per result, "<renderer>|<rest/fist>" for the sources and "<renderer>|locked" (x = 1 for protected vertices).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -29,6 +29,24 @@ namespace ToumaMeshEval
                 .GetMethods(Any).First(m => m.Name == method && m.GetParameters().Length == arguments.Length).Invoke(null, arguments);
 
         static long Triangles(Mesh mesh) => Enumerable.Range(0, mesh.subMeshCount).Sum(i => (long)mesh.GetIndexCount(i) / 3);
+
+        /// <summary>The main texture as pattern_&lt;renderer&gt;.png, for measuring which colours moved.</summary>
+        static void WriteTexture(Renderer renderer)
+        {
+            const int size = 2048;
+            var texture = renderer.sharedMaterials[0] != null && renderer.sharedMaterials[0].HasTexture("_MainTex") ? renderer.sharedMaterials[0].GetTexture("_MainTex") : null;
+            if (texture == null) return;
+            var target = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32);
+            var previous = RenderTexture.active;
+            Graphics.Blit(texture, target);
+            RenderTexture.active = target;
+            var copy = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            File.WriteAllBytes(Path.Combine(ToumaMeshEvalServer.Root, "pattern_" + renderer.name + ".png"), copy.EncodeToPNG());
+            Object.DestroyImmediate(copy);
+        }
 
         static ToumaPreviewHands() => ToumaMeshEvalServer.Commands["hands"] = (request, result, _) =>
         {
@@ -60,6 +78,7 @@ namespace ToumaMeshEval
                     PoseSampler.Sample(root, new[] { (Renderer)renderer }).TryGetValue(renderer, out var posed);
                     var constraints = PoseSampler.WithPoses(component.AvoidLayerClipping ? LayerProximityWeights.ComputeConstraints(renderer, layers) : null, posed);
                     meshes.Add((name, copy, source, false));
+                    WriteTexture(renderer);
                     w.Write(name + "|locked");
                     w.Write(source.vertexCount);
                     foreach (var b in source.boneWeights) { w.Write(bones != null && bones[b.boneIndex0] ? 1f : 0f); w.Write(0f); w.Write(0f); }
@@ -87,7 +106,7 @@ namespace ToumaMeshEval
                         }
                         else
                         {
-                            Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(source, target, options, runs[i][2] == "free" ? null : bones, runs[i][2] == "nolimit" ? PoseSampler.WithPoses(null, posed) : constraints, output);
+                            Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(source, target, options, runs[i][2] == "free" ? null : bones, runs[i][2] == "nolimit" ? PoseSampler.WithPoses(null, posed) : PatternConstraints.Apply(options, constraints, renderer), output);
                         }
                         meshes.Add((i.ToString(), copy, output, true));
                         result.notes.Add($"{i}|{string.Join(":", runs[i])} -> {Triangles(output)} of {Triangles(source)}");
@@ -109,6 +128,19 @@ namespace ToumaMeshEval
                         foreach (var i in t) w.Write(i);
                         Object.DestroyImmediate(baked);
                     }
+                }
+                foreach (var (label, _, mesh, _) in meshes) // x, y = UV0
+                {
+                    w.Write(label + "|uv");
+                    w.Write(mesh.vertexCount);
+                    var uvs = mesh.uv;
+                    for (int i = 0; i < mesh.vertexCount; i++) { w.Write(i < uvs.Length ? uvs[i].x : 0f); w.Write(i < uvs.Length ? uvs[i].y : 0f); w.Write(0f); }
+                    w.Write(0);
+                    var normals = mesh.normals;
+                    w.Write(label + "|normal");
+                    w.Write(normals.Length);
+                    foreach (var n in normals) { w.Write(n.x); w.Write(n.y); w.Write(n.z); }
+                    w.Write(0);
                 }
                 Write("rest");
                 typeof(ToumaMeshEvalServer).GetMethod("ApplyMuscles", Any)!.Invoke(null, new object[] { clone, request.muscles });

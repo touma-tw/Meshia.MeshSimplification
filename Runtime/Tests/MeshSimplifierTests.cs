@@ -297,6 +297,120 @@ namespace Touma.MeshSimplification.Tests
         }
 
         /// <summary>
+        /// Flat strands (1 cm per column, 1 mm thick) that swing: when one side loses a ring the other one still has, it cuts through the other
+        /// side as soon as the strand bends, and the strand shows its inside.
+        /// </summary>
+        [TestCase(3)]
+        [TestCase(6)]
+        public void ShouldNotTurnSwingingStrandsInsideOut(int columnCount)
+        {
+            const int StrandCount = 8;
+            const int RingCount = 14;
+// One side from left to right, then the other one back; a little thicker in the middle.
+            var front = Enumerable.Range(0, columnCount).Select(column => new Vector2((column - (columnCount - 1) * 0.5f) * 0.01f, 0.0005f + 0.0001f * Mathf.Sin(column * Mathf.PI / (columnCount - 1)))).ToArray();
+            var section = front.Select(p => new Vector2(p.x, -p.y)).Concat(front.Reverse()).ToArray();
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            // The strands hang down and bend by the given angle around a few rings in the middle.
+            Vector3 Point(int strand, int ring, Vector2 offset, float degrees)
+            {
+                var position = Vector3.zero;
+                var angle = 0f;
+                for (int i = 1; i <= ring; i++)
+                {
+                    angle = 0.12f * Mathf.Sin(i * 0.5f + strand) + degrees * Mathf.Deg2Rad * Mathf.Clamp01((i - 4) / 4f);
+                    position += new Vector3(0f, -Mathf.Cos(angle), Mathf.Sin(angle)) * 0.022f;
+                }
+                return new Vector3(strand * 0.1f + offset.x, 0f, 0f) + position + new Vector3(0f, Mathf.Sin(angle), Mathf.Cos(angle)) * offset.y;
+            }
+            List<Vector3> Shape(float degrees) => Enumerable.Range(0, StrandCount).SelectMany(strand => Enumerable.Range(0, RingCount).SelectMany(ring => section.Select(offset => Point(strand, ring, offset, degrees)))).ToList();
+            vertices = Shape(0f);
+            for (int strand = 0; strand < StrandCount; strand++)
+            {
+                for (int ring = 0; ring < RingCount - 1; ring++)
+                {
+                    for (int side = 0; side < section.Length; side++)
+                    {
+                        int first = (strand * RingCount + ring) * section.Length, a = first + side, b = first + (side + 1) % section.Length;
+                        triangles.AddRange(new[] { a, b, a + section.Length, b, b + section.Length, a + section.Length });
+                    }
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            // Interpolated like bone weights, so the shapes show how the result bends.
+            foreach (var degrees in new[] { 30f, -30f })
+            {
+                mesh.AddBlendShapeFrame("Bend" + degrees, 100f, Shape(degrees).Select((v, i) => v - vertices[i]).ToArray(), null, null);
+            }
+            var options = MeshSimplifierOptions.Default;
+            options.PreserveHairStrands = true;
+            var constraints = new VertexConstraints
+            {
+                PosePositions = new[] { Shape(20f).ToArray() },
+                SwingingVertices = Enumerable.Repeat(true, vertices.Count).ToArray(),
+            };
+            Mesh simplifiedMesh = new();
+            var targetCount = triangles.Count / 3 / 4;
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = targetCount }, options, null, simplifiedMesh, false, constraints);
+
+            Assert.LessOrEqual(simplifiedMesh.triangles.Length / 3, targetCount);
+            for (int shape = 0; shape < 2; shape++)
+            {
+                Assert.AreEqual(0, CountInsideOut(Displayed(mesh, shape), mesh.triangles, Displayed(simplifiedMesh, shape), simplifiedMesh.triangles));
+            }
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(simplifiedMesh);
+        }
+
+        static Vector3[] Displayed(Mesh mesh, int shape)
+        {
+            var deltas = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(shape, 0, deltas, null, null);
+            return mesh.vertices.Select((v, i) => v + deltas[i]).ToArray();
+        }
+
+        /// <summary>The triangles of the source where the result, seen from outside, shows its inside.</summary>
+        static int CountInsideOut(Vector3[] vertices, int[] triangles, Vector3[] resultVertices, int[] resultTriangles)
+        {
+            var count = 0;
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                Vector3 a = vertices[triangles[i]], b = vertices[triangles[i + 1]], c = vertices[triangles[i + 2]];
+                var normal = Vector3.Cross(b - a, c - a).normalized;
+                var origin = (a + b + c) / 3f + normal * 0.004f;
+                var nearest = 0.008f;
+                var facing = 1f;
+                for (int j = 0; j < resultTriangles.Length; j += 3)
+                {
+                    Vector3 p = resultVertices[resultTriangles[j]], q = resultVertices[resultTriangles[j + 1]] - p, r = resultVertices[resultTriangles[j + 2]] - p;
+                    var cross = Vector3.Cross(q, r);
+                    var slope = Vector3.Dot(cross, normal);
+                    if (Mathf.Abs(slope) < 1e-12f)
+                    {
+                        continue;
+                    }
+                    var distance = Vector3.Dot(origin - p, cross) / slope;
+                    var hit = origin - normal * distance - p;
+                    var v = Vector3.Dot(Vector3.Cross(hit, r), cross) / cross.sqrMagnitude;
+                    var w = Vector3.Dot(Vector3.Cross(q, hit), cross) / cross.sqrMagnitude;
+                    if (distance >= 0f && distance < nearest && v >= 0f && w >= 0f && v + w <= 1f)
+                    {
+                        nearest = distance;
+                        facing = slope;
+                    }
+                }
+                if (facing < 0f)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
         /// Two sided strands with a UV seam: split vertices move together, so no edge opens.
         /// </summary>
         [Test]
@@ -874,6 +988,187 @@ namespace Touma.MeshSimplification.Tests
             for (int i = 0; i < vertices.Length; i++)
             {
                 Assert.Less(Vector3.Distance(vertices[i], simplifiedVertices[i]), 1e-5f);
+            }
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(simplifiedMesh);
+        }
+
+        static PatternBorders.PatternTexture CreatePattern(int size, System.Func<int, int, Color32> color, bool hasAlpha)
+        {
+            var pixels = new NativeArray<Color32>(size * size, Allocator.TempJob);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++) pixels[y * size + x] = color(x, y);
+            }
+            return new() { Pixels = pixels, Size = size, Scale = 1f, Offset = 0f, HasAlpha = hasAlpha };
+        }
+
+        [Test]
+        public void ShouldFindWhereTheTextureChangesColor()
+        {
+            var red = new Color32(200, 20, 20, 255);
+            var darkerRed = new Color32(180, 15, 15, 255);
+            var white = new Color32(255, 255, 255, 255);
+            var clear = new Color32(200, 20, 20, 0);
+            // Triangles in the plain part, across the border at u = 0.5, and in the plain part of the next repetition.
+            using var uvs = new NativeArray<Vector2>(new Vector2[] { new(0.1f, 0.1f), new(0.3f, 0.1f), new(0.1f, 0.3f), new(0.4f, 0.4f), new(0.6f, 0.4f), new(0.4f, 0.6f), new(-0.9f, 1.1f), new(-0.7f, 1.1f), new(-0.9f, 1.3f) }, Allocator.TempJob);
+            using var triangles = new NativeArray<int>(Enumerable.Range(0, 9).ToArray(), Allocator.TempJob);
+            bool[] Find(Color32 left, Color32 right, bool hasAlpha, float offset = 0f)
+            {
+                var pattern = CreatePattern(64, (x, _) => x < 32 ? left : right, hasAlpha);
+                pattern.Offset = new Unity.Mathematics.float2(offset, 0f);
+                using var borders = new NativeArray<bool>(uvs.Length, Allocator.TempJob);
+                PatternBorders.Mark(uvs, triangles, pattern, borders);
+                pattern.Pixels.Dispose();
+                return borders.ToArray();
+            }
+            static bool[] Only(int triangle) => Enumerable.Range(0, 9).Select(i => i / 3 == triangle).ToArray();
+            CollectionAssert.AreEqual(Only(1), Find(red, white, false));
+            CollectionAssert.AreEqual(Only(-1), Find(red, darkerRed, false), "painted shading");
+            CollectionAssert.AreEqual(Only(-1), Find(red, clear, false), "alpha of an opaque material");
+            CollectionAssert.AreEqual(Only(1), Find(red, clear, true), "edge of a cutout");
+            CollectionAssert.AreEqual(Enumerable.Range(0, 9).Select(i => i / 3 != 1).ToArray(), Find(red, white, false, 0.3f), "moved texture");
+        }
+
+        [Test]
+        public void ShouldKeepPatternBorders()
+        {
+            const int Size = 40;
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            // Texture coordinates that are stretched unevenly, as on clothes.
+            static Vector2 Uv(float x, float y) => new(x + 0.03f * Mathf.Sin(y * 23f) * Mathf.Sin(x * 17f), y + 0.03f * Mathf.Sin(x * 19f) * Mathf.Sin(y * 13f));
+            static bool IsRed(Vector2 uv) => uv.x > 0.35f && uv.x < 0.65f && uv.y > 0.3f;
+            for (int y = 0; y <= Size; y++)
+            {
+                for (int x = 0; x <= Size; x++)
+                {
+                    float u = x / (float)Size, v = y / (float)Size;
+                    vertices.Add(new Vector3(u, v, 0.05f * Mathf.Sin(u * 9f) * Mathf.Cos(v * 7f)));
+                    uvs.Add(Uv(u, v));
+                    if (x == Size || y == Size) continue;
+                    var i = y * (Size + 1) + x;
+                    triangles.AddRange(new[] { i, i + Size + 1, i + 1, i + 1, i + Size + 1, i + Size + 2 });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+
+            var pattern = CreatePattern(256, (x, y) => IsRed(new Vector2(x + 0.5f, y + 0.5f) / 256f) ? new Color32(200, 20, 20, 255) : new Color32(255, 255, 255, 255), false);
+            var borders = new NativeArray<bool>(vertices.Count, Allocator.TempJob);
+            using (var uvArray = new NativeArray<Vector2>(uvs.ToArray(), Allocator.TempJob))
+            using (var indices = new NativeArray<int>(triangles.ToArray(), Allocator.TempJob))
+            {
+                PatternBorders.Mark(uvArray, indices, pattern, borders);
+            }
+            pattern.Pixels.Dispose();
+            var preferred = PatternBorders.Prefer(null, borders);
+            borders.Dispose();
+
+            // Share of the surface that shows the other colour.
+            float WrongColor(VertexConstraints constraints, float ratio = 0.25f)
+            {
+                Mesh simplifiedMesh = new();
+                MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.RelativeTriangleCount, Value = ratio }, MeshSimplifierOptions.Default, null, simplifiedMesh, false, constraints);
+                var p = simplifiedMesh.vertices;
+                var uv = simplifiedMesh.uv;
+                var t = simplifiedMesh.triangles;
+                Assert.LessOrEqual(t.Length, triangles.Count * ratio);
+                var wrong = 0f;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    var area = Mathf.Abs(Vector3.Cross(p[t[i + 1]] - p[t[i]], p[t[i + 2]] - p[t[i]]).z) / 2f;
+                    const int Steps = 24;
+                    for (int j = 0; j < Steps; j++)
+                    {
+                        for (int k = 0; k < Steps - j; k++)
+                        {
+                            float b = (j + 1f / 3f) / Steps, c = (k + 1f / 3f) / Steps, a = 1f - b - c;
+                            var place = p[t[i]] * a + p[t[i + 1]] * b + p[t[i + 2]] * c;
+                            var shown = uv[t[i]] * a + uv[t[i + 1]] * b + uv[t[i + 2]] * c;
+                            if (IsRed(shown) != IsRed(Uv(place.x, place.y))) wrong += area / (Steps * (Steps + 1) / 2);
+                        }
+                    }
+                }
+                Object.DestroyImmediate(simplifiedMesh);
+                return wrong;
+            }
+            // The mesh itself is only close to the coordinates above.
+            var unavoidable = WrongColor(null, 1f);
+            var before = WrongColor(null) - unavoidable;
+            var after = WrongColor(preferred) - unavoidable;
+            Object.DestroyImmediate(mesh);
+            Assert.Less(after, before * 0.6f, $"{before:P3} before, {after:P3} after, {unavoidable:P3} in the original");
+        }
+
+        [Test]
+        public void ShouldNotWeightMeshesWithoutPattern([Values] bool everywhere)
+        {
+            var constraints = new VertexConstraints { MaxDeviation = new[] { 1f, 2f, float.MaxValue } };
+            using var borders = new NativeArray<bool>(new[] { everywhere, everywhere, everywhere }, Allocator.TempJob);
+            Assert.AreSame(constraints, PatternBorders.Prefer(constraints, borders));
+        }
+
+        [Test]
+        public void ShouldTellPreservePatternsApart()
+        {
+            var options = MeshSimplifierOptions.Default;
+            Assert.IsFalse(options.PreservePatterns);
+            options.PreservePatterns = true;
+            Assert.AreNotEqual(MeshSimplifierOptions.Default, options);
+        }
+
+        /// <summary>
+        /// Triangles without area (three vertices on a line) have no plane; their undefined normal must not reach the result.
+        /// </summary>
+        [Test]
+        public void ShouldNotBreakOnTrianglesWithoutArea([Values] bool useAttributeAwareError, [Values(0.7f, 0.4f, 0.15f)] float ratio)
+        {
+            const int Size = 24;
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            for (int y = 0; y <= Size; y++)
+            {
+                for (int x = 0; x <= Size; x++)
+                {
+                    vertices.Add(new Vector3(x * 0.25f, y * 0.25f, Mathf.Sin(x * 0.5f) * Mathf.Cos(y * 0.4f)));
+                    uvs.Add(new Vector2(x, y) / Size);
+                }
+            }
+            for (int y = 0; y < Size; y++)
+            {
+                for (int x = 0; x < Size; x++)
+                {
+                    var i = y * (Size + 1) + x;
+                    triangles.AddRange(new[] { i, i + Size + 1, i + 1, i + 1, i + Size + 1, i + Size + 2 });
+                    if ((x + y) % 5 == 0)
+                    {
+                        // A facet squeezed into an edge: vertices of its own, at the places of the surface's vertices.
+                        var first = vertices.Count;
+                        vertices.AddRange(new[] { vertices[i], vertices[i + 1], vertices[i] });
+                        uvs.AddRange(new[] { uvs[i], uvs[i + 1], uvs[i] });
+                        triangles.AddRange(new[] { first, first + 1, first + 2 });
+                    }
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            var options = MeshSimplifierOptions.Default;
+            options.UseAttributeAwareError = useAttributeAwareError;
+            Mesh simplifiedMesh = new();
+            MeshSimplifier.Simplify(mesh, new() { Kind = MeshSimplificationTargetKind.RelativeTriangleCount, Value = ratio }, options, simplifiedMesh);
+            Assert.Greater(simplifiedMesh.triangles.Length, 0);
+            foreach (var vertex in simplifiedMesh.vertices)
+            {
+                Assert.IsTrue(float.IsFinite(vertex.x) && float.IsFinite(vertex.y) && float.IsFinite(vertex.z), "vertex at " + vertex);
             }
             Object.DestroyImmediate(mesh);
             Object.DestroyImmediate(simplifiedMesh);
