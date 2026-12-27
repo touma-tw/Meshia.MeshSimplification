@@ -33,6 +33,7 @@ The simplifier was reworked using a visual evaluation loop (rendering original v
 | Option | Default | Use |
 | --- | --- | --- |
 | **Preserve Texture Mapping** | On | Keeps textures, prints and logos from stretching (UV in the error metric). Recommended for everything. |
+| **Preserve Patterns** | Off | For prints, stripes and logos on plain fabric: keeps the borders between the colors of the main texture smooth by spending more triangles there and fewer in plain areas. Turn it on when such borders get jagged, together with *Preserve Texture Mapping*. On meshes covered in detail it makes little difference. |
 | **Preserve Border Edges** | Off | Locks open edges such as hems, cuffs and cut-outs. Hands and fingers are protected by the per-bone list regardless; accessories such as rings are only kept when this is on. |
 | **Preserve Small Parts** | Off | Keeps small separate parts round: metal eyelets, rings, buttons, rivets. Turn it on for garments with small hardware; it wastes triangles on meshes whose small parts do not matter (teeth inside a face). |
 | **Preserve Shading** | On | Keeps the reflections of glossy or metallic parts (gold straps, trims) in place by also measuring how far the normals turn. It helps other smoothly shaded meshes such as shoes and shirts too. On meshes made of many tiny parts (chains, beads) it makes little difference. |
@@ -81,7 +82,7 @@ Left: original mesh. Middle and right: reduced to the same triangle count.
 
 - **Faces:** most creators leave the face unreduced. If you do reduce it, about half the triangles with the defaults keeps expressions intact.
 - **Body:** reducing by more than about 40% (keeping less than ~60%) starts to show.
-- **Clothing:** keep *Preserve Texture Mapping* on. Large garments usually survive 15–35% of their triangles; turn on *Preserve Small Parts* for corsets, belts with eyelets and similar hardware.
+- **Clothing:** keep *Preserve Texture Mapping* on. Large garments usually survive 15–35% of their triangles; turn on *Preserve Small Parts* for corsets, belts with eyelets and similar hardware, and *Preserve Patterns* when stripes or prints get jagged. Bodysuits and gloves that include the hands need a higher target: the hands alone can take 4,500 triangles, which are not reduced.
 - **Hair:** turn on *Preserve Hair Strands* and keep about half.
 - **Small accessories:** little to gain; round parts turn into polygons quickly.
 
@@ -170,6 +171,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | 選項 | 預設 | 用途 |
 | --- | --- | --- |
 | **Preserve Texture Mapping** | 開 | 避免貼圖、印花、logo 被拉扯(把 UV 納入誤差)。建議一律開啟。 |
+| **Preserve Patterns** | 關 | 適合純色布料上的印花、線條與 logo:把較多面數用在主貼圖顏色變化的地方、較少用在純色區域,讓圖案邊界保持平順。圖案邊界變成鋸齒時再開,並搭配 *Preserve Texture Mapping*。滿版細節的 mesh 則差別不大。 |
 | **Preserve Border Edges** | 關 | 鎖住下襬、袖口、挖空處等開放邊緣。手與手指由「依骨骼保護清單」保護,與此選項無關;戒指等飾品只有在開啟此選項時才會保留。 |
 | **Preserve Small Parts** | 關 | 讓金屬雞眼扣、環、鈕扣、鉚釘等小零件保持圓滑。有小金屬配件的衣服再開;小零件不重要的 mesh(例如臉裡的牙齒)會浪費面數。 |
 | **Preserve Shading** | 開 | 一併計算法線偏移,讓金色背帶、飾邊等有光澤或金屬感的部位維持原本的反光。對鞋子、襯衫等表面平滑的 mesh 也有幫助;由大量細小零件組成的 mesh(鍊條、串珠)則差別不大。 |
@@ -218,7 +220,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 - **臉**:多數人臉部不減面。若要減,用預設值保留約一半面數,表情仍能維持。
 - **身體**:減超過約 40%(保留不到約 6 成)就會開始看得出來。
-- **衣服**:保持 *Preserve Texture Mapping* 開啟。大件衣服通常保留 15–35% 面數仍可接受;馬甲、有雞眼扣的皮帶等有小配件的衣物請開 *Preserve Small Parts*。
+- **衣服**:保持 *Preserve Texture Mapping* 開啟。大件衣服通常保留 15–35% 面數仍可接受;馬甲、有雞眼扣的皮帶等有小配件的衣物請開 *Preserve Small Parts*;線條或印花變成鋸齒時請開 *Preserve Patterns*。連手一起的連身衣和手套要把目標設高一些:光是手部就可能有 4,500 個不減面的三角形。
 - **頭髮**:開啟 *Preserve Hair Strands*,保留約一半。
 - **小配件**:可省的面數少,圓形零件很快就會變成多邊形。
 
@@ -285,6 +287,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 | オプション | 既定値 | 用途 |
 | --- | --- | --- |
 | **Preserve Texture Mapping** | オン | テクスチャ・プリント・ロゴの歪みを防ぎます(UVを誤差に含める)。常にオンを推奨。 |
+| **Preserve Patterns** | オフ | 無地の布にあるプリント・ライン・ロゴ向け。メインテクスチャの色が変わる部分に三角形を多く、無地の部分には少なく使い、模様の境界をなめらかに保ちます。境界がギザギザになるときに、*Preserve Texture Mapping* と併用してください。全体に細かい柄があるメッシュではあまり差が出ません。 |
 | **Preserve Border Edges** | オフ | 裾・袖口・切り欠きなどの開いた縁を固定します。手と指はこの設定に関係なくボーン別リストで保護されます。指輪などのアクセサリーは、この設定がオンのときだけ保持されます。 |
 | **Preserve Small Parts** | オフ | 金属のハトメ・リング・ボタン・リベットなど小さなパーツの丸みを保ちます。小さな金具のある衣装で有効にしてください。小さなパーツが重要でないメッシュ(顔の中の歯など)では三角形を無駄にします。 |
 | **Preserve Shading** | オン | 法線のずれも計算に含めて、金色のストラップや縁取りなど光沢・金属パーツの反射を保ちます。靴やシャツなど滑らかなメッシュにも有効です。細かいパーツが多いメッシュ(チェーン、ビーズ)ではあまり差が出ません。 |
@@ -333,7 +336,7 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 
 - **顔**:多くの人は顔を削減しません。削減する場合も、既定値で約半分を残せば表情は保たれます。
 - **体**:約 40% を超えて削減する(約 6 割未満しか残さない)と目立ち始めます。
-- **衣装**:*Preserve Texture Mapping* はオンのまま。大きな衣装は 15〜35% 程度まで減らせることが多いです。コルセットやハトメ付きベルトなど金具のある衣装は *Preserve Small Parts* をオンに。
+- **衣装**:*Preserve Texture Mapping* はオンのまま。大きな衣装は 15〜35% 程度まで減らせることが多いです。コルセットやハトメ付きベルトなど金具のある衣装は *Preserve Small Parts* を、ラインやプリントがギザギザになる場合は *Preserve Patterns* をオンに。手まで覆うボディスーツや手袋は目標を高めにしてください。手だけで 4,500 三角形ほどあり、削減されません。
 - **髪**:*Preserve Hair Strands* をオンにし、約半分を残してください。
 - **小物**:削減できる量が少なく、丸いパーツはすぐ多角形になります。
 
@@ -400,6 +403,32 @@ MeshSimplifier.Simplify(originalMesh, target, options, simplifiedMesh);
 ---
 
 ## Changelog
+
+### 4.3.2
+
+**English**
+
+- New option *Preserve Patterns* (off by default) for prints, stripes and logos on plain fabric. More triangles go where the main texture changes its color, and fewer into plain areas, where a shifted texture is not seen. On a bodysuit reduced from 11,914 to 9,000 triangles, the area showing the wrong color fell from 0.33% to 0.04%. The rest of the shape gives up a little in return, and on meshes covered in detail it makes little difference, so turn it on only where borders get jagged.
+- Fixed a vertex and the triangles around it breaking on some meshes that contain triangles without any area. On one pair of pants, 50 triangles were damaged at certain targets.
+- Fixed gaps that showed the dark inside of a strand, mostly once hair moved, with *Preserve Hair Strands* on. The two sides of a flat strand are now kept from passing through each other, at rest and when it swings. At very low targets small gaps can remain.
+- Hair attached with MA Bone Proxy was torn off the head in the poses the preview measures, so the preview could differ from the upload. Both now give the same result.
+- With *Preserve Patterns* off, only three kinds of meshes change: those with such triangles, hair with *Preserve Hair Strands* on, and, in the preview, meshes attached with MA Bone Proxy.
+
+**繁體中文**
+
+- 新增選項 *Preserve Patterns*(預設關閉),適合純色布料上的印花、線條與 logo。主貼圖有顏色變化的地方會分到較多面數,貼圖偏移也看不出來的純色區域則較少。以一件從 11,914 減到 9,000 面的連身衣為例,顏色跑錯的面積從 0.33% 降到 0.04%。相對地,其他部位的形狀誤差會稍微增加;滿版細節的 mesh 則差別不大,所以只在圖案邊界變成鋸齒時開啟即可。
+- 修正部分 mesh 含有面積為零的三角形時,某個頂點和周圍的三角形會壞掉的問題。以一條長褲為例,在某些目標面數下會有 50 個三角形損壞。
+- 修正開啟 *Preserve Hair Strands* 時,頭髮(尤其是擺動時)出現破洞、露出深色內側的問題。現在不論靜止或擺動,都會避免扁平髮束的前後兩面互相穿過。目標面數很低時,仍可能留下小縫。
+- 用 MA Bone Proxy 掛到頭上的頭髮,在預覽測量的姿勢裡會和頭分開,使預覽可能和上傳結果不同。現在兩邊的結果一致。
+- *Preserve Patterns* 關閉時,只有三種 mesh 的結果會改變:含這類三角形的、開啟 *Preserve Hair Strands* 的頭髮,以及預覽中用 MA Bone Proxy 掛上的 mesh。
+
+**日本語**
+
+- 新しいオプション *Preserve Patterns* を追加しました(既定はオフ)。無地の布にあるプリント・ライン・ロゴ向けです。メインテクスチャの色が変わる部分に三角形を多く使い、テクスチャがずれても見えない無地の部分から先に削減します。11,914 から 9,000 三角形に減らしたボディスーツでは、違う色が見える面積が 0.33% から 0.04% になりました。その分、他の部分の形状の誤差は少し増えます。全体に細かい柄があるメッシュではあまり差が出ないため、模様の境界がギザギザになるときだけオンにしてください。
+- 面積がゼロの三角形を含む一部のメッシュで、頂点とその周りの三角形が壊れる問題を修正しました。あるパンツでは、特定の目標三角形数で 50 個の三角形が壊れていました。
+- *Preserve Hair Strands* がオンのとき、主に髪が揺れると穴が開いて暗い内側が見える問題を修正しました。静止時も揺れたときも、平たい毛束の表と裏が互いを突き抜けないようにしています。目標の三角形数がかなり少ない場合は、小さな隙間が残ることがあります。
+- MA Bone Proxy で頭に付けた髪が、プレビューの計測用ポーズでは頭から離れてしまい、プレビューとアップロードの結果が異なることがありました。どちらも同じ結果になります。
+- *Preserve Patterns* がオフの場合、結果が変わるのは、こうした三角形を含むメッシュ、*Preserve Hair Strands* がオンの髪、そしてプレビューでは MA Bone Proxy で付けたメッシュだけです。
 
 ### 4.3.1
 
