@@ -144,6 +144,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             {
                 var mirror = new Dictionary<Transform, Transform>();
                 mirrorRoots.Add(Mirror(avatarRoot.transform, null, mirror));
+                AttachBoneProxies(avatarRoot, mirror);
                 mirrors.Add(mirror);
                 return mirror;
             }
@@ -254,6 +255,12 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 signature.Append("|");
                 signature.Append(merge.suffix ?? "");
             }
+            foreach (var proxy in avatarRoot.GetComponentsInChildren<nadena.dev.modular_avatar.core.ModularAvatarBoneProxy>(true))
+            {
+                var target = proxy.target;
+                signature.Append(proxy.transform.GetInstanceID());
+                signature.Append(target != null ? target.GetInstanceID() : 0);
+            }
 #endif
             SwingingBones.AppendSignature(avatarRoot, ref signature);
             return signature;
@@ -295,6 +302,24 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 Mirror(child, copy, mirror);
             }
             return copy;
+        }
+
+        /// <summary>
+        /// Before the build moves them, objects with MA Bone Proxy (hair on the head) are elsewhere in the hierarchy; attach the copies to
+        /// their bones like the build does, or a mesh that also follows the bone itself is torn apart in the poses.
+        /// </summary>
+        static void AttachBoneProxies(GameObject avatarRoot, Dictionary<Transform, Transform> mirror)
+        {
+#if ENABLE_MODULAR_AVATAR
+            foreach (var proxy in avatarRoot.GetComponentsInChildren<nadena.dev.modular_avatar.core.ModularAvatarBoneProxy>(true))
+            {
+                var target = proxy.target;
+                if (target != null && mirror.TryGetValue(proxy.transform, out var copy) && mirror.TryGetValue(target, out var bone) && !bone.IsChildOf(copy))
+                {
+                    copy.SetParent(bone, true);
+                }
+            }
+#endif
         }
 
         static HashSet<Transform> ApplyPose(GameObject avatarRoot, Avatar avatar, Transform mirrorRoot, Dictionary<Transform, Transform> mirror, (string Muscle, float Value)[] muscles, bool sideways)

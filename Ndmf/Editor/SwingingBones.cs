@@ -92,7 +92,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                 // The root of several chains (a skirt, bangs) stays; every other bone turns along with its chain.
                 if (bone.childCount == 1 || (bone.childCount > 1 && axis != Vector3.zero))
                 {
-                    var direction = (copy.GetChild(0).position - copy.position).normalized;
+                    var direction = (mirror[bone.GetChild(0)].position - copy.position).normalized;
                     // The axis stays the same along a chain, so it curls up.
                     if (direction != Vector3.zero && (axis == Vector3.zero || Mathf.Abs(Vector3.Dot(axis, direction)) > 0.7f))
                     {

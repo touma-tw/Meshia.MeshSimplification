@@ -24,6 +24,11 @@ namespace Touma.MeshSimplification
         internal static bool MoveSeams = true;
         /// <summary>Strands whose vertices weigh at least this much (hidden ones weigh less) are kept whole.</summary>
         internal static float GuardWeight = 0.25f;
+        /// <summary>
+        /// Physics bends strands this many times as far as the sampled poses, in either direction, when judging whether the two sides
+        /// of a strand would pass through each other. 0 = not checked.
+        /// </summary>
+        internal static float SwingRange = 3f;
     }
 
     /// <summary>

@@ -140,6 +140,15 @@ namespace Touma.MeshSimplification
         /// Empty when unused.
         /// </summary>
         public NativeArray<bool> VertexStrandGuards;
+        /// <summary>See <see cref="HairStrands.SwingRange"/>.</summary>
+        public float StrandSwingRange;
+        /// <summary>Per vertex: the vertex behind it on the other side of its strand, or -1 (see <see cref="FindOppositeVertices"/>); not created when unused.</summary>
+        UnsafeList<int> VertexOpposites;
+        /// <summary>Per vertex: the vertex it was merged into, or -1; created with <see cref="VertexOpposites"/>.</summary>
+        UnsafeList<int> VertexMergedInto;
+        /// <summary>Per vertex and per triangle: the last search that found it (see <see cref="CollectStrandAround"/>); created with <see cref="VertexOpposites"/>.</summary>
+        UnsafeList<int> VertexVisits, TriangleVisits;
+        int VisitCount;
 
         PreservedVertexPredicator PreservedVertexPredicator => new()
         {
@@ -159,6 +168,10 @@ namespace Touma.MeshSimplification
             {
                 VertexDrift = new UnsafeList<float>(VertexPositionBuffer.Length, Allocator.Temp);
                 VertexDrift.Resize(VertexPositionBuffer.Length, NativeArrayOptions.ClearMemory);
+            }
+            if (VertexStrandGuards.Length != 0 && StrandSwingRange > 0f)
+            {
+                FindOppositeVertices();
             }
             VertexCount = DiscardedVertex.Length - DiscardedVertex.CountBits(0, DiscardedVertex.Length);
             TriangleCount = DiscardedTriangle.Length - DiscardedTriangle.CountBits(0, DiscardedTriangle.Length);
@@ -278,7 +291,7 @@ namespace Touma.MeshSimplification
                     deferred.Add(merge);
                     continue;
                 }
-                if (guardStrands && WouldBreakStrand(merge.VertexAIndex, merge.VertexBIndex))
+                if (guardStrands && (WouldBreakStrand(merge.VertexAIndex, merge.VertexBIndex) || WouldTurnStrandInsideOut(merge)))
                 {
                     deferred.Add(merge);
                     continue;
@@ -385,6 +398,387 @@ namespace Touma.MeshSimplification
             neighborsOfA.Dispose();
             neighborsOfB.Dispose();
             return breaks;
+        }
+
+        /// <summary>
+        /// Whether the merge lets the two sides of a flat strand pass through each other, at once or when it swings. Without a ring that the
+        /// other side still has, one side runs straight where the other one bends, and the strand shows its inside.
+        /// </summary>
+        bool WouldTurnStrandInsideOut(in VertexMerge merge)
+        {
+            if (!VertexOpposites.IsCreated)
+            {
+                return false;
+            }
+            var a = SeamGroupId(merge.VertexAIndex);
+            var b = SeamGroupId(merge.VertexBIndex);
+            var triangles = new NativeList<int>(64, Allocator.Temp);
+            var vertices = new NativeList<int>(64, Allocator.Temp);
+            // The seam groups of the triangles' corners.
+            var corners = new NativeList<int3>(64, Allocator.Temp);
+            CollectStrandAround(a, b, triangles, corners, vertices);
+            var crosses = false;
+            // The vertices, then the three edges of each triangle.
+            var count = vertices.Length + triangles.Length * 3;
+            var after = new NativeArray<float>(count, Allocator.Temp);
+            if (FindStrandCrossings(merge, a, b, true, triangles, corners, vertices, after))
+            {
+                // Strands that would cross by themselves must only not get closer to it.
+                var before = new NativeArray<float>(count, Allocator.Temp);
+                FindStrandCrossings(merge, a, b, false, triangles, corners, vertices, before);
+                before[0] = math.max(before[0], before[1]);
+                for (int i = 0; i < count; i++)
+                {
+                    crosses |= after[i] * StrandSwingRange > 1f && after[i] > before[i];
+                }
+                before.Dispose();
+            }
+            after.Dispose();
+            triangles.Dispose();
+            corners.Dispose();
+            vertices.Dispose();
+            return crosses;
+        }
+
+        /// <summary>
+        /// Finds the nearest vertex behind each vertex that belongs to the same strand and faces the other way. Around the rim of a wide
+        /// strand the way to the other side is long, although it is only the strand's thickness away.
+        /// </summary>
+        void FindOppositeVertices()
+        {
+            var vertexCount = VertexPositionBuffer.Length;
+            VertexOpposites = new UnsafeList<int>(vertexCount, Allocator.Temp);
+            VertexMergedInto = new UnsafeList<int>(vertexCount, Allocator.Temp);
+            VertexOpposites.Resize(vertexCount);
+            VertexMergedInto.Resize(vertexCount);
+            VertexVisits = new UnsafeList<int>(vertexCount, Allocator.Temp);
+            TriangleVisits = new UnsafeList<int>(Triangles.Length, Allocator.Temp);
+            VertexVisits.Resize(vertexCount, NativeArrayOptions.ClearMemory);
+            TriangleVisits.Resize(Triangles.Length, NativeArrayOptions.ClearMemory);
+            var strands = new NativeArray<int>(vertexCount, Allocator.Temp);
+            var normals = new NativeArray<float3>(vertexCount, Allocator.Temp);
+            for (int i = 0; i < vertexCount; i++)
+            {
+                VertexOpposites[i] = VertexMergedInto[i] = -1;
+                strands[i] = i;
+            }
+            var length = 0.0;
+            var triangleCount = 0;
+            for (int triangleIndex = 0; triangleIndex < Triangles.Length; triangleIndex++)
+            {
+                if (IsDiscardedTriangle(triangleIndex))
+                {
+                    continue;
+                }
+                var triangle = Triangles[triangleIndex];
+                var groups = new int3(SeamGroupId(triangle.x), SeamGroupId(triangle.y), SeamGroupId(triangle.z));
+                for (int i = 0; i < 3; i++)
+                {
+                    normals[groups[i]] += TriangleNormals[triangleIndex];
+                    length += math.distance(VertexPositionBuffer[groups[i]], VertexPositionBuffer[groups[(i + 1) % 3]]);
+                }
+                strands[FindStrand(strands, groups.y)] = FindStrand(strands, groups.x);
+                strands[FindStrand(strands, groups.z)] = FindStrand(strands, groups.x);
+                triangleCount++;
+            }
+            var reach = (float)(length / math.max(triangleCount * 3, 1));
+            if (reach > 0f)
+            {
+                var cells = new NativeParallelMultiHashMap<int3, int>(vertexCount, Allocator.Temp);
+                for (int vertex = 0; vertex < vertexCount; vertex++)
+                {
+                    normals[vertex] = math.normalizesafe(normals[vertex]);
+                    if (!math.all(normals[vertex] == float3.zero))
+                    {
+                        cells.Add((int3)math.floor(VertexPositionBuffer[vertex] / reach), vertex);
+                    }
+                }
+                for (int vertex = 0; vertex < vertexCount; vertex++)
+                {
+                    if (math.all(normals[vertex] == float3.zero))
+                    {
+                        continue;
+                    }
+                    var position = VertexPositionBuffer[vertex];
+                    var strand = FindStrand(strands, vertex);
+                    var nearest = reach * reach;
+                    for (int i = 0; i < 27; i++)
+                    {
+                        var cell = (int3)math.floor(position / reach) + new int3(i % 3, i / 3 % 3, i / 9) - 1;
+                        foreach (var other in cells.GetValuesForKey(cell))
+                        {
+                            var difference = VertexPositionBuffer[other] - position;
+                            var distance = math.lengthsq(difference);
+                            if (distance < nearest && math.dot(difference, normals[vertex]) < 0f && math.dot(normals[vertex], normals[other]) < 0f && FindStrand(strands, other) == strand)
+                            {
+                                nearest = distance;
+                                VertexOpposites[vertex] = other;
+                            }
+                        }
+                    }
+                }
+                cells.Dispose();
+            }
+            strands.Dispose();
+            normals.Dispose();
+        }
+
+        static int FindStrand(NativeArray<int> strands, int vertex)
+        {
+            while (strands[vertex] != vertex)
+            {
+                vertex = strands[vertex] = strands[strands[vertex]];
+            }
+            return vertex;
+        }
+
+        void AddOpposite(int vertex, NativeList<int> vertices)
+        {
+            var opposite = VertexOpposites[vertex];
+            while (opposite >= 0 && VertexMergedInto[opposite] >= 0)
+            {
+                opposite = VertexMergedInto[opposite];
+            }
+            if (opposite >= 0 && !IsDiscardedVertex(opposite))
+            {
+                opposite = SeamGroupId(opposite);
+                if (VertexVisits[opposite] != VisitCount)
+                {
+                    VertexVisits[opposite] = VisitCount;
+                    vertices.Add(opposite);
+                }
+            }
+        }
+
+        /// <summary>The triangles and vertices (one per seam group) within a few edges on both sides of a strand.</summary>
+        void CollectStrandAround(int a, int b, NativeList<int> triangles, NativeList<int3> corners, NativeList<int> vertices)
+        {
+            const int Steps = 2, MaxVertices = 64;
+            VisitCount++;
+            vertices.Add(a);
+            vertices.Add(b);
+            VertexVisits[a] = VertexVisits[b] = VisitCount;
+            AddOpposite(a, vertices);
+            AddOpposite(b, vertices);
+            var first = 0;
+            for (int step = 0; step < Steps; step++)
+            {
+                var end = vertices.Length;
+                for (; first < end; first++)
+                {
+                    CollectTrianglesOf(vertices[first], triangles, corners, vertices, MaxVertices);
+                    foreach (var partner in VertexSeamPartners.GetValuesForKey(vertices[first]))
+                    {
+                        CollectTrianglesOf(partner, triangles, corners, vertices, MaxVertices);
+                    }
+                }
+            }
+        }
+
+        void CollectTrianglesOf(int vertex, NativeList<int> triangles, NativeList<int3> corners, NativeList<int> vertices, int maxVertices)
+        {
+            foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
+            {
+                if (TriangleVisits[triangleIndex] == VisitCount)
+                {
+                    continue;
+                }
+                TriangleVisits[triangleIndex] = VisitCount;
+                triangles.Add(triangleIndex);
+                var triangle = Triangles[triangleIndex];
+                var groups = new int3(SeamGroupId(triangle.x), SeamGroupId(triangle.y), SeamGroupId(triangle.z));
+                corners.Add(groups);
+                for (int i = 0; i < 3; i++)
+                {
+                    var group = groups[i];
+                    if (vertices.Length < maxVertices && VertexVisits[group] != VisitCount)
+                    {
+                        VertexVisits[group] = VisitCount;
+                        vertices.Add(group);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// How near each vertex and each edge is to coming through the opposite side of the strand around the merged vertices, before or
+        /// <paramref name="after"/> the merge (the merged vertex is the first one): the share of the distance between the sides that the
+        /// sampled poses use up. Returns whether any comes through within <see cref="StrandSwingRange"/>.
+        /// </summary>
+        readonly bool FindStrandCrossings(in VertexMerge merge, int a, int b, bool after, NativeList<int> triangles, NativeList<int3> triangleGroups, NativeList<int> vertices, NativeArray<float> crossings)
+        {
+            // Vertices are often right across an edge between two triangles, where rounding could put them outside of both.
+            const float Tolerance = 0.02f;
+            const float Through = 1e6f;
+            var vertexCount = VertexPositionBuffer.Length;
+            var keepA = (merge.Flags & VertexMergeFlags.KeepA) != 0;
+            var t = keepA ? 0f : ComputeLerpFactor(merge.VertexAIndex, merge.VertexBIndex, merge.Position);
+            var poseOffset = keepA ? default : PoseOffset.Create(VertexPositionBuffer, Triangles, VertexContainingTriangles, merge.VertexAIndex, merge.VertexBIndex, t, merge.Position, VertexSwings);
+            var limit = math.distance(VertexPositionBuffer[merge.VertexAIndex], VertexPositionBuffer[merge.VertexBIndex]);
+            var any = false;
+            for (int local = 0; local < triangles.Length; local++)
+            {
+                var triangle = Triangles[triangles[local]];
+                var groups = triangleGroups[local];
+                var isMoved = groups == a | groups == b;
+                var movedCorners = math.csum(math.select(int3.zero, 1, isMoved));
+                if (after && movedCorners > 1)
+                {
+                    // Vanishes.
+                    continue;
+                }
+                var corners = new float3x3();
+                for (int i = 0; i < 3; i++)
+                {
+                    corners[i] = after && isMoved[i] ? merge.Position : VertexPositionBuffer[triangle[i]];
+                }
+                var normal = math.cross(corners.c1 - corners.c0, corners.c2 - corners.c0);
+                var lengthSq = math.lengthsq(normal);
+                if (!(lengthSq > 0f))
+                {
+                    continue;
+                }
+                // Triangles that stay where they are can only be crossed by the merged vertex.
+                var count = movedCorners > 0 ? vertices.Length : after ? 1 : 2;
+                for (int k = 0; k < count; k++)
+                {
+                    var vertex = vertices[k];
+                    var vertexMoves = after && k < 2;
+                    if (math.any(groups == vertex) || (vertexMoves && (k == 1 || movedCorners > 0)))
+                    {
+                        continue;
+                    }
+                    var position = vertexMoves ? merge.Position : VertexPositionBuffer[vertex];
+                    var toVertex = position - corners.c0;
+                    var v = math.dot(math.cross(toVertex, corners.c2 - corners.c0), normal) / lengthSq;
+                    var w = math.dot(math.cross(corners.c1 - corners.c0, toVertex), normal) / lengthSq;
+                    if (v < -Tolerance || w < -Tolerance || v + w > 1f + Tolerance)
+                    {
+                        continue;
+                    }
+                    var height = math.dot(toVertex, normal) * math.rsqrt(lengthSq);
+                    // A merge moves the surface less than its length: whatever lies higher is not the other side of this strand.
+                    if (height > limit || !HasTriangleFacing(vertex, -normal))
+                    {
+                        continue;
+                    }
+                    var moves = 0f;
+                    for (int offset = 0; offset < VertexPosePositions.Length; offset += vertexCount)
+                    {
+                        var merged = math.lerp(VertexPosePositions[offset + merge.VertexAIndex], VertexPosePositions[offset + merge.VertexBIndex], t) + poseOffset.InPose(VertexPosePositions, offset);
+                        var posed = new float3x3();
+                        for (int i = 0; i < 3; i++)
+                        {
+                            posed[i] = after && isMoved[i] ? merged : VertexPosePositions[offset + triangle[i]];
+                        }
+                        var foot = posed.c0 + (posed.c1 - posed.c0) * v + (posed.c2 - posed.c0) * w;
+                        var posedNormal = math.normalizesafe(math.cross(posed.c1 - posed.c0, posed.c2 - posed.c0));
+                        var posedHeight = math.dot((vertexMoves ? merged : VertexPosePositions[offset + vertex]) - foot, posedNormal);
+                        moves = math.max(moves, math.abs(posedHeight - height));
+                    }
+                    var crossing = height < 0f ? math.min(moves / -height, Through) : Through;
+                    if (crossing * StrandSwingRange > (after ? 1f : 0f))
+                    {
+                        crossings[k] = math.max(crossings[k], crossing);
+                        any = true;
+                    }
+                }
+                if (movedCorners != 1)
+                {
+                    continue;
+                }
+                // The edges can cross although no vertex comes through. Every edge of the merged vertex starts there in one triangle.
+                var center = isMoved.x ? 0 : isMoved.y ? 1 : 2;
+                var start = corners[center];
+                var edge = corners[(center + 1) % 3] - start;
+                normal *= math.rsqrt(lengthSq);
+                var side = math.cross(normal, edge);
+                for (int k = 0; k < triangles.Length; k++)
+                {
+                    if (math.dot(TriangleNormals[triangles[k]], normal) >= 0f)
+                    {
+                        continue;
+                    }
+                    var other = Triangles[triangles[k]];
+                    var otherGroups = triangleGroups[k];
+                    if (math.any(otherGroups == a | otherGroups == b))
+                    {
+                        continue;
+                    }
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var from = i;
+                        var to = (i + 1) % 3;
+                        var end = groups[(center + 1) % 3];
+                        if (otherGroups[from] == end || otherGroups[to] == end)
+                        {
+                            continue;
+                        }
+                        var otherStart = VertexPositionBuffer[other[from]] - start;
+                        var otherEnd = VertexPositionBuffer[other[to]] - start;
+                        // Where the two edges cover each other, seen along the normal.
+                        var sideStart = math.dot(otherStart, side);
+                        var sideEnd = math.dot(otherEnd, side);
+                        if (sideStart * sideEnd >= 0f)
+                        {
+                            continue;
+                        }
+                        var u = sideStart / (sideStart - sideEnd);
+                        var point = math.lerp(otherStart, otherEnd, u);
+                        var along = math.dot(point, edge) / math.lengthsq(edge);
+                        if (along <= 0f || along >= 1f)
+                        {
+                            continue;
+                        }
+                        var height = math.dot(point, normal);
+                        if (height > limit)
+                        {
+                            continue;
+                        }
+                        var moves = 0f;
+                        for (int offset = 0; offset < VertexPosePositions.Length; offset += vertexCount)
+                        {
+                            var merged = after ? math.lerp(VertexPosePositions[offset + merge.VertexAIndex], VertexPosePositions[offset + merge.VertexBIndex], t) + poseOffset.InPose(VertexPosePositions, offset) : VertexPosePositions[offset + triangle[center]];
+                            var next = VertexPosePositions[offset + triangle[(center + 1) % 3]];
+                            var last = VertexPosePositions[offset + triangle[(center + 2) % 3]];
+                            var posedNormal = math.normalizesafe(math.cross(next - merged, last - merged));
+                            var posedPoint = math.lerp(VertexPosePositions[offset + other[from]], VertexPosePositions[offset + other[to]], u);
+                            var posedHeight = math.dot(posedPoint - math.lerp(merged, next, along), posedNormal);
+                            moves = math.max(moves, math.abs(posedHeight - height));
+                        }
+                        var crossing = height < 0f ? math.min(moves / -height, Through) : Through;
+                        if (crossing * StrandSwingRange > (after ? 1f : 0f))
+                        {
+                            var index = vertices.Length + k * 3 + i;
+                            crossings[index] = math.max(crossings[index], crossing);
+                            any = true;
+                        }
+                    }
+                }
+            }
+            return any;
+        }
+
+        readonly bool HasTriangleFacing(int vertex, float3 direction)
+        {
+            foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(vertex))
+            {
+                if (math.dot(TriangleNormals[triangleIndex], direction) > 0f)
+                {
+                    return true;
+                }
+            }
+            foreach (var partner in VertexSeamPartners.GetValuesForKey(vertex))
+            {
+                foreach (var triangleIndex in VertexContainingTriangles.GetValuesForKey(partner))
+                {
+                    if (math.dot(TriangleNormals[triangleIndex], direction) > 0f)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>The same number for all vertices of a seam group.</summary>
@@ -1082,6 +1476,10 @@ namespace Touma.MeshSimplification
 
                 VertexContainingTriangles.Remove(vertexB);
                 nonReferencedVertices.Add(vertexB);
+                if (VertexMergedInto.IsCreated)
+                {
+                    VertexMergedInto[vertexB] = vertexA;
+                }
 
                 // Replace reference to vertexB in triangles to vertexA.
                 using (ProfilerMarkers.ResolveMergedVertexReferences.Auto())

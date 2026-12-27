@@ -995,6 +995,7 @@ namespace Touma.MeshSimplification
                 PartTriangleCounts = PartTriangleCounts.AsArray(),
                 SmallPartFloorExponent = MeshSimplifierOptions.SmallPartFloorExponent,
                 VertexStrandGuards = VertexStrandGuards.AsArray(),
+                StrandSwingRange = HairStrands.SwingRange,
             }.Schedule(dependency);
         }
 
