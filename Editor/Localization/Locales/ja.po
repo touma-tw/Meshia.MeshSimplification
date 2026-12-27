@@ -112,6 +112,12 @@ msgstr ""
 "幾何形状に対するUV保持の相対的な重要度です。\n"
 "大きい値ほどテクスチャマッピングを強く保持し、小さい値ほど幾何精度を優先します。"
 
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreservePatterns.label"
+msgstr "模様の境界を保持(プリント・ライン・ロゴ)"
+
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreservePatterns.tooltip"
+msgstr "メインテクスチャの色の境界をなめらかに保ちます。色が変わる部分に三角形を多く使い、無地の部分から先に削減します。\n無地の布にあるプリント・ライン・ロゴの境界がギザギザになるときに有効にしてください。「テクスチャマッピングを保持」と併用してください。"
+
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveSmallParts.label"
 msgstr "小さなパーツを保持"
 

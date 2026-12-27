@@ -74,7 +74,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                                 Mesh simplifiedMesh = new();
                                 parameters.Add((sourceMesh, meshiaMeshSimplifier.target, meshiaMeshSimplifier.options, null, simplifiedMesh));
                                 if (meshiaMeshSimplifier.options.PreserveHairStrands) layers ??= LayerProximityWeights.CollectLayers(context.AvatarRootObject);
-                                vertexConstraints.Add(layers != null ? HairConstraints.Apply(meshiaMeshSimplifier.options, null, renderer, layers) : null);
+                                vertexConstraints.Add(PatternConstraints.Apply(meshiaMeshSimplifier.options, layers != null ? HairConstraints.Apply(meshiaMeshSimplifier.options, null, renderer, layers) : null, renderer));
                             }
                         }
 #if ENABLE_MODULAR_AVATAR
@@ -106,6 +106,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                                     layers ??= LayerProximityWeights.CollectLayers(context.AvatarRootObject);
                                     constraints = HairConstraints.Apply(entry.Options, constraints, entry.GetTargetRenderer(meshiaCascadingMeshSimplifier)!, layers);
                                 }
+                                constraints = PatternConstraints.Apply(entry.Options, constraints, entry.GetTargetRenderer(meshiaCascadingMeshSimplifier)!);
                                 vertexConstraints.Add(constraints);
                             }
                         }

@@ -74,6 +74,16 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
         /// Reads the settings of a previewed renderer, observing them on <paramref name="context"/>; null when it has none anymore.
         /// </summary>
         public abstract SimplificationInputs? QueryInputs(ComputeContext context, RenderGroup group, Renderer original);
+
+        /// <summary>The pattern constraints, following edits of the materials they are read from.</summary>
+        protected static VertexConstraints? GetPatterns(ComputeContext context, Renderer original, VertexConstraints? constraints)
+        {
+            foreach (var material in context.Observe(original, r => r.sharedMaterials, (a, b) => a.SequenceEqual(b)))
+            {
+                if (material != null) context.Observe(material);
+            }
+            return ConstraintCache.GetPatterns(original, constraints);
+        }
     }
 
     internal interface ISimplificationInputSource

@@ -44,6 +44,11 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
             public VertexConstraints? HairSource;
             public float[]? HairWeightsUsed;
             public VertexConstraints? Hair;
+
+            public Hash128 PatternsSignature;
+            public bool HasPatterns;
+            public VertexConstraints? PatternsSource;
+            public VertexConstraints? Patterns;
         }
 
         /// <summary>Seconds without use after which the prepared layer geometry is released.</summary>
@@ -177,6 +182,24 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
                 entry.Hair = HairConstraints.Create(constraints, target, weights);
             }
             return entry.Hair;
+        }
+
+        /// <summary>
+        /// <paramref name="constraints"/> (from the methods above, if any) with what <see cref="MeshSimplifierOptions.PreservePatterns"/> adds.
+        /// </summary>
+        public static VertexConstraints? GetPatterns(Renderer target, VertexConstraints? constraints)
+        {
+            var entry = GetEntry(target);
+            var signature = PatternConstraints.Signature(target);
+            AppendShape(ref signature, target);
+            if (!entry.HasPatterns || entry.PatternsSignature != signature || !ReferenceEquals(entry.PatternsSource, constraints))
+            {
+                entry.PatternsSource = constraints;
+                entry.PatternsSignature = signature;
+                entry.Patterns = PatternConstraints.Create(constraints, target);
+                entry.HasPatterns = true;
+            }
+            return entry.Patterns;
         }
 
         static float[]? GetHairWeights(GameObject avatarRoot, Renderer target, Entry entry)

@@ -117,6 +117,12 @@ msgstr ""
 "Relative importance of UV preservation versus geometric shape.\n"
 "Larger values preserve the texture mapping more aggressively; smaller values favor geometric accuracy."
 
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreservePatterns.label"
+msgstr "Preserve Patterns (Prints, Stripes, Logos)"
+
+msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreservePatterns.tooltip"
+msgstr "Keeps the borders between the colors of the main texture smooth: more triangles go where the color changes and fewer into plain areas.\nTurn it on when prints, stripes or logos on plain fabric get jagged borders. Use it together with Preserve Texture Mapping."
+
 msgid "Touma.MeshSimplification.MeshSimplifierOptions.PreserveSmallParts.label"
 msgstr "Preserve Small Parts"
 

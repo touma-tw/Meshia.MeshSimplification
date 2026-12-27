@@ -150,6 +150,14 @@ namespace Touma.MeshSimplification
         [Tooltip("For hair: keeps the pointed tips and the lines of strands, and reduces strands hidden under others first.")]
         public bool PreserveHairStrands;
 
+        /// <summary>
+        /// For prints, stripes and logos on plain fabric: spends more triangles where the main texture changes its colour, so the borders
+        /// between the colours stay smooth, and fewer in plain areas, where a shifted texture is not seen. Works together with
+        /// <see cref="UseAttributeAwareError"/>. Only the NDMF build, preview and bake read the texture.
+        /// </summary>
+        [Tooltip("For prints, stripes and logos: spends more triangles where the main texture changes its color and fewer in plain areas.")]
+        public bool PreservePatterns;
+
         /// <summary>Extra error scaling of small parts, <c>(largest / part)^exponent</c>; 0 = none (the triangle floor alone).</summary>
         internal static float SmallPartExponent = 0f;
         /// <summary>A part is small when its bounds diagonal is at most this fraction of the largest part's.</summary>
@@ -185,7 +193,8 @@ namespace Touma.MeshSimplification
                    UvErrorWeight == other.UvErrorWeight &&
                    PreserveSmallParts == other.PreserveSmallParts &&
                    PreserveShading == other.PreserveShading &&
-                   PreserveHairStrands == other.PreserveHairStrands;
+                   PreserveHairStrands == other.PreserveHairStrands &&
+                   PreservePatterns == other.PreservePatterns;
         }
 
         public readonly override int GetHashCode()
@@ -209,6 +218,7 @@ namespace Touma.MeshSimplification
             hashCode.Add(PreserveSmallParts);
             hashCode.Add(PreserveShading);
             hashCode.Add(PreserveHairStrands);
+            hashCode.Add(PreservePatterns);
             return hashCode.ToHashCode();
         }
 

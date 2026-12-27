@@ -71,12 +71,14 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
                 context.Observe(source);
             }
             var constraints = ConstraintCache.Get(avatarRoot, original, avoidLayerClipping, () => GetEnabledRenderers(component).Where(r => r.gameObject.activeInHierarchy));
+            if (entry.Options.PreserveHairStrands) constraints = ConstraintCache.GetHair(avatarRoot, original, constraints);
+            if (entry.Options.PreservePatterns) constraints = GetPatterns(context, original, constraints);
             return new SimplificationInputs
             {
                 Target = new MeshSimplificationTarget { Kind = MeshSimplificationTargetKind.AbsoluteTriangleCount, Value = entry.TargetTriangleCount },
                 Options = entry.Options,
                 PreserveBorderEdgesBoneIndices = ProtectedBones.Get(avatarRoot, component, entry, mergedBones.Resolve),
-                Constraints = entry.Options.PreserveHairStrands ? ConstraintCache.GetHair(avatarRoot, original, constraints) : constraints,
+                Constraints = constraints,
             };
         }
     }

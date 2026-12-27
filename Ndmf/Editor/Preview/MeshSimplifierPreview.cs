@@ -24,11 +24,13 @@ namespace Touma.MeshSimplification.Ndmf.Editor.Preview
             if (original == null || !original.TryGetComponent<MeshSimplifier>(out var ndmfMeshSimplifier)) return null;
             var options = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.options, (x, y) => x == y);
             var avatarRoot = options.PreserveHairStrands ? context.GetAvatarRoot(original.gameObject) : null;
+            var constraints = avatarRoot != null ? ConstraintCache.GetHair(avatarRoot, original, null) : null;
+            if (options.PreservePatterns) constraints = GetPatterns(context, original, constraints);
             return new SimplificationInputs
             {
                 Target = context.Observe(ndmfMeshSimplifier, ndmfMeshSimplifier => ndmfMeshSimplifier.target, (x, y) => x == y),
                 Options = options,
-                Constraints = avatarRoot != null ? ConstraintCache.GetHair(avatarRoot, original, null) : null,
+                Constraints = constraints,
             };
         }
     }

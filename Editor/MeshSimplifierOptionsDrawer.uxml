@@ -1,6 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="True">
     <ui:DropdownField label="Language" name="LanguagePicker" />
     <ui:Toggle label="Preserve Texture Mapping" binding-path="UseAttributeAwareError" />
+    <ui:Toggle label="Preserve Patterns" binding-path="PreservePatterns" />
     <ui:Toggle label="Preserve Border Edges" binding-path="PreserveBorderEdges" />
     <ui:Toggle label="Preserve Small Parts" binding-path="PreserveSmallParts" />
     <ui:Toggle label="Preserve Shading" binding-path="PreserveShading" />

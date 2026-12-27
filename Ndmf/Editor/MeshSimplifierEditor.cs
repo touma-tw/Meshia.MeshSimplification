@@ -74,7 +74,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
                             {
                                 Mesh simplifiedMesh = new();
 
-                                global::Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(targetMesh, ndmfMeshSimplifier.target, ndmfMeshSimplifier.options, simplifiedMesh);
+                                global::Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(targetMesh, ndmfMeshSimplifier.target, ndmfMeshSimplifier.options, null, GetConstraints(ndmfMeshSimplifier), simplifiedMesh);
 
                                 AssetDatabase.CreateAsset(simplifiedMesh, Path.Join("Assets/", Path.GetRelativePath(Application.dataPath, absolutePath)));
                             }
@@ -86,6 +86,9 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             
             return root;
         }
+
+        static VertexConstraints? GetConstraints(MeshSimplifier component)
+            => component.TryGetComponent<Renderer>(out var renderer) ? PatternConstraints.Apply(component.options, null, renderer) : null;
 
         private string ComputeResultCountReadout()
         {
@@ -104,7 +107,7 @@ namespace Touma.MeshSimplification.Ndmf.Editor
             Mesh simplifiedMesh = new();
             try
             {
-                global::Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(targetMesh, ndmfMeshSimplifier.target, ndmfMeshSimplifier.options, simplifiedMesh);
+                global::Touma.MeshSimplification.Editor.EditorMeshSimplifier.Simplify(targetMesh, ndmfMeshSimplifier.target, ndmfMeshSimplifier.options, null, GetConstraints(ndmfMeshSimplifier), simplifiedMesh);
                 var resultTriangleCount = CountTriangles(simplifiedMesh);
                 var resultVertexCount = simplifiedMesh.vertexCount;
                 var targetDescription = DescribeTarget(ndmfMeshSimplifier.target, sourceTriangleCount, targetMesh.vertexCount);
