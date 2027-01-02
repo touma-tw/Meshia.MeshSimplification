@@ -76,7 +76,8 @@ namespace Touma.MeshSimplification
                     if (sourceSubMeshDescriptor.topology is MeshTopology.Triangles)
                     {
                         int triangleCount = sourceSubMeshDescriptor.indexCount / 3;
-                        destinationTriangleIndexCount += triangleCount - DiscardedTriangle.CountBits(triangleIndex, triangleCount);
+                        if (triangleCount > 0)
+                            destinationTriangleIndexCount += triangleCount - DiscardedTriangle.CountBits(triangleIndex, triangleCount);
                         triangleIndex += triangleCount;
                     }
                 }
